@@ -1,4 +1,4 @@
 import { Routes } from '@angular/router';
-import { BookDesk } from '@app/booking/feature-book-desk/book-desk';
+import { Book } from '@app/booking/feature-book/book';
 
-export const bookingRoutes: Routes = [{ path: '', component: BookDesk }];
+export const bookingRoutes: Routes = [{ path: '', component: Book }];
