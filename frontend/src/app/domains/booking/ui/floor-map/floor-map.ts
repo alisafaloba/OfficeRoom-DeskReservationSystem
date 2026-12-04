@@ -36,6 +36,8 @@ import {
 const LABEL_FONT_PX = 13;
 /** Rough glyph width at that size, used to cut a label to its shape. */
 const LABEL_GLYPH_PX = 7.5;
+/** Least space between the names of two neighbouring places, in screen px. */
+const LABEL_GAP_PX = 6;
 /** Space between a placed shape and its name below it, in screen px. */
 const PLACED_LABEL_GAP_PX = 9;
 /** Thinnest a wall may look on screen, in px. */
@@ -120,6 +122,35 @@ export class FloorMap {
       });
     }
     return byId;
+  });
+
+  /**
+   * How wide each placed name may be, in plan units, so it never runs into the name of a
+   * neighbour on the same line: two centred names fit side by side when each is no wider than
+   * the distance between their centres. Lines count as the same while they are closer than a
+   * line of text on screen, so this changes with the zoom.
+   */
+  private readonly labelRoom = computed(() => {
+    const unit = this.unit();
+    const labels = this.elements()
+      .filter((e) => 'position' in e && isBindable(e) && e.resourceId)
+      .map((e) => {
+        const box = elementBounds(e);
+        return { id: e.id, x: (box.minX + box.maxX) / 2, y: box.maxY };
+      });
+    const lineHeight = LABEL_FONT_PX * 1.4 * unit;
+    const gap = LABEL_GAP_PX * unit;
+    const room = new Map<string, number>();
+    for (let i = 0; i < labels.length; i++) {
+      for (let j = i + 1; j < labels.length; j++) {
+        const [a, b] = [labels[i], labels[j]];
+        if (Math.abs(a.y - b.y) >= lineHeight) continue;
+        const width = Math.abs(a.x - b.x) - gap;
+        room.set(a.id, Math.min(room.get(a.id) ?? Infinity, width));
+        room.set(b.id, Math.min(room.get(b.id) ?? Infinity, width));
+      }
+    }
+    return room;
   });
 
   constructor() {
@@ -218,8 +249,14 @@ export class FloorMap {
   }
 
   protected placedName(element: PlanElement, name: string): string {
+    const room = this.labelRoom().get(element.id) ?? Infinity;
     const box = elementBounds(element);
-    return fitLabel(name, (box.maxX - box.minX) * 1.5, LABEL_GLYPH_PX, this.viewport());
+    return fitLabel(
+      name,
+      Math.min((box.maxX - box.minX) * 1.5, room),
+      LABEL_GLYPH_PX,
+      this.viewport(),
+    );
   }
 
   protected roomName(points: readonly Point[], name: string): string {

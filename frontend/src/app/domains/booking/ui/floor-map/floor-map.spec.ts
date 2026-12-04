@@ -243,6 +243,32 @@ describe('FloorMap', () => {
     expect(svg().querySelectorAll('[data-selected]')).toHaveLength(1);
   });
 
+  it('cuts the names of neighbouring places so they never run into each other', () => {
+    const spot = (n: number): PlanElement => ({
+      id: `p${n}`,
+      type: 'PARKING_SPOT',
+      position: { x: n * 270, y: 300 },
+      width: 250,
+      height: 500,
+      rotation: 0,
+      resourceId: `s${n}`,
+    });
+    fixture.componentInstance.elements.set([1, 2, 3].map(spot));
+    fixture.componentInstance.resources.set(
+      [1, 2, 3].map((n) =>
+        resource(`s${n}`, `Underground parking spot B-0${n}`, 'FREE', 'PARKING_SPOT'),
+      ),
+    );
+    fixture.detectChanges();
+
+    const boxes = [1, 2, 3].map((n) =>
+      svg().querySelector(`[data-label-for="s${n}"] text`)!.getBoundingClientRect(),
+    );
+    expect(boxes[0].right).toBeLessThanOrEqual(boxes[1].left);
+    expect(boxes[1].right).toBeLessThanOrEqual(boxes[2].left);
+    expect(svg().querySelector('[data-label-for="s1"]')!.textContent).toContain('…');
+  });
+
   it('keeps the view when only the colours change, and fits a new plan', () => {
     fixture.nativeElement.querySelector('button[aria-label="Zoom in"]').click();
     fixture.detectChanges();
