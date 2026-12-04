@@ -126,6 +126,14 @@ describe('BookDesk', () => {
         { id: 'f1', buildingId: 'b1', name: 'Ground', number: 0, sortOrder: 0, createdAt: '' },
       ]);
     await tick();
+    http.expectOne('/api/v1/floors/f1/plan').flush({
+      floorId: 'f1',
+      version: null,
+      schemaVersion: 1,
+      elements: [],
+      updatedAt: null,
+      updatedBy: null,
+    });
     flushAvailability();
     await fixture.whenStable();
     fixture.detectChanges();

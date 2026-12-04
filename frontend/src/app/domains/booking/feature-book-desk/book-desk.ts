@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, OnInit, signal } from '@angular/core';
-import { BookDeskStore } from '@app/booking/data/book-desk-store';
+import { BookStore } from '@app/booking/data/book-store';
 import { DeskBookingStore } from '@app/booking/data/desk-booking-store';
 import { DeskBookingInput } from '@app/booking/models/desk-booking';
 import { ResourceAvailability } from '@app/booking/models/floor-availability';
@@ -17,12 +17,12 @@ import { DeskBookingForm } from '@app/booking/ui/desk-booking-form/desk-booking-
 @Component({
   selector: 'app-book-desk',
   imports: [DeskBookingForm],
-  providers: [BookDeskStore, DeskBookingStore],
+  providers: [BookStore, DeskBookingStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './book-desk.html',
 })
 export class BookDesk implements OnInit {
-  protected readonly store = inject(BookDeskStore);
+  protected readonly store = inject(BookStore);
   protected readonly booking = inject(DeskBookingStore);
 
   /** The place whose booking dialog is open. */
