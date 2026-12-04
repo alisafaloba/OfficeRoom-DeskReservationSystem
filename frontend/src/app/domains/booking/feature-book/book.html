@@ -119,93 +119,60 @@
       @if (plan.elements.length > 0) {
         <app-availability-legend />
 
-        <div
-          class="relative h-[60vh] min-h-80 overflow-hidden rounded-xl border border-slate-200 shadow-sm"
-        >
-          <app-floor-map
-            class="size-full"
-            [elements]="plan.elements"
-            [resources]="places()"
-            [background]="background.layer()"
-            [selectedId]="selectedId()"
-            i18n-label="@@book.map.label"
-            label="Floor plan. Drag to move, pinch or scroll to zoom, tap a place for its details."
-            (resourceTapped)="onTapped($event)"
-          />
+        <div class="lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-4">
+          <div
+            class="relative h-[60vh] min-h-80 overflow-hidden rounded-xl border border-slate-200 shadow-sm"
+          >
+            <app-floor-map
+              class="size-full"
+              [elements]="plan.elements"
+              [resources]="places()"
+              [background]="background.layer()"
+              [selectedId]="selectedId()"
+              i18n-label="@@book.map.label"
+              label="Floor plan. Drag to move, pinch or scroll to zoom, tap a place for its details."
+              (resourceTapped)="onTapped($event)"
+            />
 
-          <p class="sr-only" aria-live="polite">
-            @if (store.loading()) {
-              <ng-container i18n="@@book.updating">Updating the map…</ng-container>
-            }
-          </p>
-          @if (store.loading()) {
-            <p
-              class="pointer-events-none absolute top-2 left-2 rounded-full bg-white/90 px-3 py-1 text-xs text-slate-600 shadow-sm"
-              aria-hidden="true"
-              data-testid="map-updating"
-              i18n="@@book.updating"
-            >
-              Updating the map…
+            <p class="sr-only" aria-live="polite">
+              @if (store.loading()) {
+                <ng-container i18n="@@book.updating">Updating the map…</ng-container>
+              }
             </p>
-          }
+            @if (store.loading()) {
+              <p
+                class="pointer-events-none absolute top-2 left-2 rounded-full bg-white/90 px-3 py-1 text-xs text-slate-600 shadow-sm"
+                aria-hidden="true"
+                data-testid="map-updating"
+                i18n="@@book.updating"
+              >
+                Updating the map…
+              </p>
+            }
+          </div>
 
           @if (selected(); as place) {
-            <div
-              class="absolute right-16 bottom-2 left-2 max-h-[45%] overflow-y-auto rounded-lg border border-slate-200 bg-white p-3 shadow-md sm:right-auto sm:w-80"
-              #card
-              data-testid="selected-place"
-              role="region"
-              [attr.aria-label]="place.name"
-            >
-              <div class="flex items-start gap-2">
-                <div class="min-w-0 flex-1">
-                  <p class="truncate font-medium">{{ place.name }}</p>
-                  <p class="text-xs text-slate-500">{{ typeLabel(place.type) }}</p>
-                </div>
-                <button
-                  type="button"
-                  class="-mt-1 -mr-1 flex size-9 shrink-0 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100"
-                  (click)="selectedId.set(null)"
-                  i18n-aria-label="@@book.closeDetails"
-                  aria-label="Close"
-                >
-                  <span aria-hidden="true">×</span>
-                </button>
-              </div>
-              @if (place.bookable) {
-                <p class="mt-2 flex items-center gap-1.5 text-sm text-slate-700">
-                  <app-status-icon [status]="place.status" />
-                  {{ statusLabel(place.status) }}
-                </p>
-              }
-              @if (place.bookings.length > 0) {
-                <ul class="mt-1 space-y-0.5 text-xs text-slate-600">
-                  @for (b of place.bookings; track b.startsAt) {
-                    <li class="tabular-nums">
-                      {{ time(b.startsAt) }}–{{ time(b.endsAt) }}
-                      @if (b.mine) {
-                        <ng-container i18n="@@book.bookedByYou">(you)</ng-container>
-                      } @else if (b.title) {
-                        {{ b.title }}
-                      } @else if (b.bookedBy) {
-                        ({{ b.bookedBy }})
-                      }
-                    </li>
-                  }
-                </ul>
-              }
-              @if (bookableAsDesk(place)) {
-                <button
-                  type="button"
-                  class="mt-3 min-h-10 w-full rounded-md bg-indigo-600 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
-                  [disabled]="!canBook(place) || !booking.settings()"
-                  (click)="open(place)"
-                  i18n="@@book.book"
-                >
-                  Book
-                </button>
-              }
-            </div>
+            @if (store.building(); as b) {
+              <app-place-details
+                #panel
+                class="mt-4 block lg:mt-0"
+                [place]="place"
+                [resource]="details.resource()"
+                [bookings]="details.dayBookings()"
+                [loading]="details.loading()"
+                [error]="details.error()"
+                [date]="store.date() ?? ''"
+                [timeZone]="b.timeZone"
+                [hours]="hours()"
+                [range]="store.range()"
+                [earliest]="earliest()"
+                [stepMinutes]="booking.settings()?.stepMinutes ?? null"
+                (book)="open(place)"
+                (useSlot)="useRange($event)"
+                (closed)="selectedId.set(null)"
+                (retry)="reloadDetails()"
+              />
+            }
           }
         </div>
 
@@ -258,6 +225,7 @@
           [building]="b"
           [settings]="settings"
           [initialDate]="store.date()"
+          [initialSlot]="store.range()"
           [saving]="booking.saving()"
           [error]="booking.error()"
           [confirmation]="booking.confirmation()"

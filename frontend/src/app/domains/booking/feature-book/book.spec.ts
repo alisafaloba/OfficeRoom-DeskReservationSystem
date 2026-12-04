@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpTestingController } from '@angular/common/http/testing';
 import { provideTestBackend } from '@app-testing/test-backend';
-import { FloorAvailability } from '@app/booking/models/floor-availability';
+import { FloorAvailability, ResourceAvailability } from '@app/booking/models/floor-availability';
 import { addDays, todayIn, weekdayOf } from '@app/booking/util/desk-slots';
 import { AuthStore } from '@app/shared/auth/data/auth-store';
 import { User } from '@app/shared/auth/models/auth';
@@ -23,6 +23,15 @@ const building = (id: string, name: string): Building => ({
   floorCount: 2,
   createdAt: '2026-11-02T00:00:00Z',
 });
+
+/** A Monday one to two weeks ahead, so the tests never depend on the time of day. */
+function upcomingMonday(): string {
+  let date = addDays(todayIn('Europe/Bucharest'), 7);
+  while (weekdayOf(date) !== 'MONDAY') date = addDays(date, 1);
+  return date;
+}
+
+const MONDAY = upcomingMonday();
 
 const floorAvailability: FloorAvailability = {
   floorId: 'f1',
@@ -45,8 +54,8 @@ const floorAvailability: FloorAvailability = {
       status: 'BOOKED',
       bookings: [
         {
-          startsAt: '2026-12-07T06:00:00Z',
-          endsAt: '2026-12-07T11:00:00Z',
+          startsAt: `${MONDAY}T06:00:00Z`,
+          endsAt: `${MONDAY}T11:00:00Z`,
           title: null,
           bookedBy: 'Ana Pop',
           mine: false,
@@ -110,6 +119,33 @@ const emptyPlan = (floorId: string): FloorPlanDocument => ({
 
 const tick = () => new Promise((resolve) => setTimeout(resolve));
 
+/** The floor's availability with one place in another status (and no bookings once free). */
+const withStatus = (
+  resourceId: string,
+  status: ResourceAvailability['status'],
+): FloorAvailability => ({
+  ...floorAvailability,
+  resources: floorAvailability.resources.map((r) =>
+    r.resourceId === resourceId
+      ? { ...r, status, bookings: status === 'FREE' ? [] : r.bookings }
+      : r,
+  ),
+});
+
+const deskDetails = {
+  id: 'r',
+  floorId: 'f1',
+  name: 'Desk',
+  type: 'DESK',
+  capacity: 1,
+  notes: null,
+  status: 'AVAILABLE',
+  statusReason: null,
+  bookable: true,
+  equipment: [{ id: 'e1', name: 'Monitor 27"' }],
+  createdAt: '',
+};
+
 describe('Book', () => {
   let fixture: ComponentFixture<Book>;
   let http: HttpTestingController;
@@ -156,10 +192,9 @@ describe('Book', () => {
     await openFloor('f1', plan('f1'));
   }
 
-  /** A Monday one to two weeks ahead, so the test never depends on the time of day. */
+  /** Picks MONDAY on the date filter. */
   async function pickUpcomingMonday(): Promise<string> {
-    let date = addDays(todayIn('Europe/Bucharest'), 7);
-    while (weekdayOf(date) !== 'MONDAY') date = addDays(date, 1);
+    const date = MONDAY;
     const dateInput = el().querySelector<HTMLInputElement>('#book-date')!;
     dateInput.value = date;
     dateInput.dispatchEvent(new Event('change'));
@@ -221,9 +256,9 @@ describe('Book', () => {
       expect(el().textContent).toContain('Times in Europe/Bucharest');
     });
 
-    it('offers Book for bookable places that are not out of service, never for meeting rooms', () => {
+    it('offers Book only for places free in the picked time, never for meeting rooms', () => {
       expect(bookButton('Desk 1')!.disabled).toBe(false);
-      expect(bookButton('Desk 2')!.disabled).toBe(false);
+      expect(bookButton('Desk 2')!.disabled).toBe(true);
       expect(bookButton('Desk 3')!.disabled).toBe(true);
       expect(bookButton('Kitchen')).toBeNull();
       expect(bookButton('Boardroom')).toBeNull();
@@ -254,18 +289,23 @@ describe('Book', () => {
       expect(el().querySelector('[role="status"]')?.textContent).toContain('08:00–18:00');
     });
 
-    it('shows the reason when the server refuses the booking', async () => {
+    it('says when someone else was faster, and reloads the places', async () => {
       await pickUpcomingMonday();
-      bookButton('Desk 2')!.click();
+      bookButton('Desk 1')!.click();
       fixture.detectChanges();
 
       el().querySelector('dialog form')!.dispatchEvent(new Event('submit'));
       http
         .expectOne('/api/v1/bookings/desk')
         .flush({ code: 'BOOKING_CONFLICT' }, { status: 409, statusText: 'Conflict' });
+      await tick();
+      availabilityRequests().forEach((r) => r.flush(withStatus('r1', 'BOOKED')));
       await settle();
 
-      expect(el().querySelector('dialog [role="alert"]')?.textContent).toContain('already booked');
+      expect(el().querySelector('dialog [role="alert"]')?.textContent).toContain(
+        'Someone else has just booked this place',
+      );
+      expect(row('Desk 1').textContent).toContain('Booked');
     });
   });
 
@@ -273,7 +313,20 @@ describe('Book', () => {
     const map = () => el().querySelector<SVGSVGElement>('[data-testid="floor-map"]')!;
     const place = (resourceId: string) =>
       map().querySelector<SVGGElement>(`[data-resource-id="${resourceId}"]`)!;
-    const card = () => el().querySelector<HTMLElement>('[data-testid="selected-place"]');
+    const panel = () => el().querySelector<HTMLElement>('[data-testid="place-details"]');
+    const detailsBook = () => el().querySelector<HTMLButtonElement>('[data-testid="details-book"]');
+
+    /** Taps a place with the keyboard and answers its details requests. */
+    async function tap(resourceId: string): Promise<void> {
+      place(resourceId).dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+      );
+      fixture.detectChanges();
+      http.expectOne(`/api/v1/floors/f1/resources/${resourceId}`).flush(deskDetails);
+      flushAvailability();
+      await tick();
+      await settle();
+    }
 
     beforeEach(() => setup(savedPlan));
 
@@ -287,25 +340,82 @@ describe('Book', () => {
       expect(el().querySelector('details [data-resource="Desk 1"]')).not.toBeNull();
     });
 
-    it('shows a tapped place with its bookings, books it, and closes it with ×', async () => {
+    it('opens the details of a tapped place and closes them with ×', async () => {
       await pickUpcomingMonday();
-      place('r2').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      fixture.detectChanges();
+      await tap('r2');
 
-      expect(card()!.textContent).toContain('Desk 2');
-      expect(card()!.textContent).toContain('Booked');
-      expect(card()!.textContent!.replace(/\s+/g, ' ')).toContain('08:00–13:00 (Ana Pop)');
+      expect(panel()!.textContent).toContain('Desk 2');
+      expect(panel()!.querySelector('[data-testid="capacity"]')!.textContent).toBe('1');
+      expect(panel()!.querySelector('[data-testid="equipment"]')!.textContent).toContain('Monitor');
+      expect(panel()!.querySelector('[data-testid="taken"]')!.textContent).toContain('Ana Pop');
       expect(map().querySelectorAll('[data-selected]')).toHaveLength(1);
 
-      card()!.querySelector<HTMLButtonElement>('button:not([aria-label])')!.click();
+      panel()!.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
       fixture.detectChanges();
-      expect(el().querySelector('dialog')?.textContent).toContain('Book Desk 2');
-      el().querySelector<HTMLButtonElement>('dialog button[type="button"]')!.click();
-      fixture.detectChanges();
+      expect(panel()).toBeNull();
+      expect(map().querySelectorAll('[data-selected]')).toHaveLength(0);
+    });
 
-      card()!.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+    it('books a free place from its details, then closes them and shows it as booked by me', async () => {
+      const date = await pickUpcomingMonday();
+      await tap('r1');
+
+      detailsBook()!.click();
       fixture.detectChanges();
-      expect(card()).toBeNull();
+      expect(el().querySelector('dialog')?.textContent).toContain('Book Desk 1');
+      el().querySelector('dialog form')!.dispatchEvent(new Event('submit'));
+      const post = http.expectOne('/api/v1/bookings/desk');
+      expect(post.request.body).toEqual({ resourceId: 'r1', date, mode: 'FULL_DAY' });
+      post.flush({
+        booking: { id: 'bk1' },
+        timeZone: 'Europe/Bucharest',
+        date,
+        startTime: '08:00:00',
+        endTime: '18:00:00',
+      });
+      await tick();
+      availabilityRequests().forEach((r) => r.flush(withStatus('r1', 'BOOKED_BY_ME')));
+      await settle();
+
+      expect(panel()).toBeNull();
+      expect(place('r1').getAttribute('data-status')).toBe('BOOKED_BY_ME');
+    });
+
+    it('turns the next free slot of a booked place into the picked time and books it for that time', async () => {
+      const date = await pickUpcomingMonday();
+      await tap('r2');
+      expect(detailsBook()!.disabled).toBe(true);
+      expect(panel()!.querySelector('[data-testid="next-free"]')!.textContent).toContain(
+        '13:00–18:00',
+      );
+
+      panel()!.querySelector<HTMLButtonElement>('[data-testid="next-free"] button')!.click();
+      fixture.detectChanges();
+      const [req] = availabilityRequests();
+      expect(req.request.params.get('from')).toBe(`${date}T11:00:00.000Z`);
+      expect(req.request.params.get('to')).toBe(`${date}T16:00:00.000Z`);
+      req.flush(withStatus('r2', 'FREE'));
+      await settle();
+      expect(el().querySelector<HTMLInputElement>('#book-whole-day')!.checked).toBe(false);
+      expect(el().querySelector<HTMLInputElement>('#book-start')!.value).toBe('13:00');
+
+      detailsBook()!.click();
+      fixture.detectChanges();
+      el().querySelector('dialog form')!.dispatchEvent(new Event('submit'));
+      const post = http.expectOne('/api/v1/bookings/desk');
+      expect(post.request.body).toEqual({ resourceId: 'r2', date, mode: 'AFTERNOON' });
+      post.flush({ code: 'BOOKING_CONFLICT' }, { status: 409, statusText: 'Conflict' });
+      await tick();
+      // Someone else was faster: the map and the details are asked for again.
+      http.expectOne('/api/v1/floors/f1/resources/r2').flush(deskDetails);
+      availabilityRequests().forEach((r) => r.flush(withStatus('r2', 'BOOKED')));
+      await settle();
+
+      expect(el().querySelector('dialog [role="alert"]')?.textContent).toContain(
+        'Someone else has just booked this place',
+      );
+      expect(place('r2').getAttribute('data-status')).toBe('BOOKED');
+      expect(detailsBook()!.disabled).toBe(true);
     });
 
     it('asks for the availability of the picked time, starting from the opening hours', async () => {
@@ -343,16 +453,15 @@ describe('Book', () => {
     });
 
     it('loads the plan of another floor and drops the place picked on the old one', async () => {
-      place('r1').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      fixture.detectChanges();
-      expect(card()).not.toBeNull();
+      await tap('r1');
+      expect(panel()).not.toBeNull();
 
       const floor = select('#book-floor');
       floor.value = 'f0';
       floor.dispatchEvent(new Event('change'));
       await openFloor('f0', savedPlan('f0'));
 
-      expect(card()).toBeNull();
+      expect(panel()).toBeNull();
       expect(place('r1')).not.toBeNull();
     });
   });
