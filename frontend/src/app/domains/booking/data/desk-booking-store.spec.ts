@@ -58,7 +58,7 @@ describe('DeskBookingStore', () => {
   });
 
   it.each([
-    ['BOOKING_CONFLICT', 409, 'already booked for that time'],
+    ['BOOKING_CONFLICT', 409, 'Someone else has just booked this place for that time'],
     ['USER_ALREADY_HAS_DESK', 409, 'You already have a place of this kind'],
     ['RESOURCE_UNAVAILABLE', 409, 'not available'],
     ['OUTSIDE_OPENING_HOURS', 400, 'closed'],
@@ -70,6 +70,7 @@ describe('DeskBookingStore', () => {
 
     expect(await result).toBeNull();
     expect(store.error()).toContain(text);
+    expect(store.errorCode()).toBe(code);
     expect(store.confirmation()).toBeNull();
   });
 
@@ -95,6 +96,7 @@ describe('DeskBookingStore', () => {
     store.reset();
 
     expect(store.error()).toBeNull();
+    expect(store.errorCode()).toBeNull();
     expect(store.confirmation()).toBeNull();
   });
 });
