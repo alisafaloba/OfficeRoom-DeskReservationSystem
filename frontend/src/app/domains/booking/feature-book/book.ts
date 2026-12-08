@@ -12,31 +12,36 @@ import {
 } from '@angular/core';
 import { BookStore } from '@app/booking/data/book-store';
 import { DeskBookingStore } from '@app/booking/data/desk-booking-store';
+import { PlaceDetailsStore } from '@app/booking/data/place-details-store';
 import { DeskBookingInput } from '@app/booking/models/desk-booking';
 import { ResourceAvailability } from '@app/booking/models/floor-availability';
-import { statusLabel } from '@app/booking/ui/availability-look';
 import { AvailabilityLegend } from '@app/booking/ui/availability-legend/availability-legend';
 import { DeskBookingForm } from '@app/booking/ui/desk-booking-form/desk-booking-form';
 import { FloorMap } from '@app/booking/ui/floor-map/floor-map';
+import { PlaceDetails } from '@app/booking/ui/place-details/place-details';
 import { PlaceList } from '@app/booking/ui/place-list/place-list';
-import { StatusIcon } from '@app/booking/ui/status-icon/status-icon';
-import { hoursOn, localTimeIn } from '@app/booking/util/desk-slots';
-import { bookableAsDesk, canBookAsDesk, placeTypeLabel } from '@app/booking/util/places';
+import { hoursOn, LocalSlot, zonedNow } from '@app/booking/util/desk-slots';
+import { NOW } from '@app/booking/util/now';
 import { FloorBackgroundStore } from '@app/spaces/data/floor-background-store';
 
 /** Custom range offered when the day has no opening hours to start from. */
 const DEFAULT_RANGE = { start: '09:00', end: '17:00' };
 
+/** Refused because the place changed meanwhile: the map is out of date. */
+const STALE_MAP_CODES = new Set(['BOOKING_CONFLICT', 'RESOURCE_UNAVAILABLE']);
+
 /**
- * Book (E4.T2): pick a building, a floor, a day and a time range, and see the floor's saved plan
- * coloured by what is free in that range. Building and floor start on the user's preferences,
- * the day on today and the range on the whole day. Tapping a place shows its status and bookings
- * and books it in the desk booking dialog (E5.T3). A floor without a plan lists its places.
+ * Book (E4.T2, E4.T3): pick a building, a floor, a day and a time range, and see the floor's
+ * saved plan coloured by what is free in that range. Building and floor start on the user's
+ * preferences, the day on today and the range on the whole day. Tapping a place opens its details
+ * (capacity, equipment, notes, the day's bookings, the next free slot) and books it in the desk
+ * booking dialog (E5.T3) for the picked time. After a booking, or when someone else was faster,
+ * the map is reloaded. A floor without a plan lists its places.
  */
 @Component({
   selector: 'app-book',
-  imports: [AvailabilityLegend, DeskBookingForm, FloorMap, PlaceList, StatusIcon],
-  providers: [BookStore, DeskBookingStore, FloorBackgroundStore],
+  imports: [AvailabilityLegend, DeskBookingForm, FloorMap, PlaceDetails, PlaceList],
+  providers: [BookStore, DeskBookingStore, FloorBackgroundStore, PlaceDetailsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './book.html',
 })
@@ -44,6 +49,8 @@ export class Book implements OnInit {
   protected readonly store = inject(BookStore);
   protected readonly booking = inject(DeskBookingStore);
   protected readonly background = inject(FloorBackgroundStore);
+  protected readonly details = inject(PlaceDetailsStore);
+  private readonly clock = inject(NOW);
 
   /** The place tapped on the map. */
   protected readonly selectedId = signal<string | null>(null);
@@ -63,13 +70,24 @@ export class Book implements OnInit {
     () => this.places().find((p) => p.resourceId === this.selectedId()) ?? null,
   );
 
-  /** The tapped place's card; on a phone it can sit below the fold. */
-  private readonly card = viewChild<ElementRef<HTMLElement>>('card');
+  /** Opening hours of the picked day; null when the building is closed. */
+  protected readonly hours = computed(() => {
+    const building = this.store.building();
+    const date = this.store.date();
+    return building && date ? hoursOn(building, date) : null;
+  });
 
-  protected readonly statusLabel = statusLabel;
-  protected readonly typeLabel = placeTypeLabel;
-  protected readonly bookableAsDesk = bookableAsDesk;
-  protected readonly canBook = canBookAsDesk;
+  /** On today, no free slot is offered before the next step mark from now. */
+  protected readonly earliest = computed(() => {
+    const building = this.store.building();
+    if (!building) return '00:00';
+    const step = this.booking.settings()?.stepMinutes ?? 1;
+    const now = zonedNow(building.timeZone, step, this.clock());
+    return now.date === this.store.date() ? now.earliestStart : '00:00';
+  });
+
+  /** The details panel; on a phone it sits below the map, possibly below the fold. */
+  private readonly panel = viewChild('panel', { read: ElementRef });
 
   constructor() {
     // Another floor: its own background image, and nothing picked on it yet.
@@ -81,9 +99,25 @@ export class Book implements OnInit {
       });
     });
 
-    // The card opens for a tapped place: scroll it into view, if it is not already in view.
+    // The picked place's details, for the picked day.
     effect(() => {
-      this.card()?.nativeElement.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      const resourceId = this.selectedId();
+      const floorId = this.store.floorId();
+      const date = this.store.date();
+      const building = this.store.building();
+      untracked(() => {
+        if (!resourceId || !floorId || !date || !building) {
+          this.details.clear();
+          return;
+        }
+        void this.details.load({ floorId, resourceId, date, timeZone: building.timeZone });
+      });
+    });
+
+    // The panel opens for a tapped place: scroll it into view, if it is not already in view.
+    effect(() => {
+      const panel = this.panel()?.nativeElement as HTMLElement | undefined;
+      panel?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     });
   }
 
@@ -107,18 +141,12 @@ export class Book implements OnInit {
 
   /** Unticking "Whole day" starts from the day's opening hours, if the building has any. */
   protected onWholeDay(event: Event): void {
-    const wholeDay = (event.target as HTMLInputElement).checked;
-    this.custom.set(!wholeDay);
-    if (wholeDay) {
+    if ((event.target as HTMLInputElement).checked) {
+      this.custom.set(false);
       void this.store.selectRange(null);
       return;
     }
-    const building = this.store.building();
-    const date = this.store.date();
-    const hours = building && date ? hoursOn(building, date) : null;
-    this.start.set(hours?.start ?? DEFAULT_RANGE.start);
-    this.end.set(hours?.end ?? DEFAULT_RANGE.end);
-    this.applyRange();
+    this.useRange(this.hours() ?? DEFAULT_RANGE);
   }
 
   protected onStart(event: Event): void {
@@ -135,13 +163,31 @@ export class Book implements OnInit {
     this.selectedId.set(resourceId);
   }
 
+  /** A custom time, e.g. the next free slot from the panel: the map follows. */
+  protected useRange(slot: LocalSlot): void {
+    this.custom.set(true);
+    this.start.set(slot.start);
+    this.end.set(slot.end);
+    this.applyRange();
+  }
+
   protected open(place: ResourceAvailability): void {
     this.booking.reset();
     this.bookingFor.set(place);
   }
 
+  /**
+   * Booked: the panel closes and the map shows the place as booked by me. Refused because the
+   * map was out of date (someone else was faster): the map and the panel are reloaded, and the
+   * dialog says what happened.
+   */
   protected async book(input: DeskBookingInput): Promise<void> {
-    if (await this.booking.book(input)) await this.store.refresh();
+    if (await this.booking.book(input)) {
+      this.selectedId.set(null);
+      await this.store.refresh();
+    } else if (STALE_MAP_CODES.has(this.booking.errorCode() ?? '')) {
+      await Promise.all([this.store.refresh(), this.reloadDetails()]);
+    }
   }
 
   protected close(): void {
@@ -149,10 +195,13 @@ export class Book implements OnInit {
     this.booking.reset();
   }
 
-  /** `HH:mm` on the building's clock. */
-  protected time(instant: string): string {
+  protected reloadDetails(): Promise<void> {
+    const resourceId = this.selectedId();
+    const floorId = this.store.floorId();
+    const date = this.store.date();
     const building = this.store.building();
-    return building ? localTimeIn(instant, building.timeZone) : '';
+    if (!resourceId || !floorId || !date || !building) return Promise.resolve();
+    return this.details.load({ floorId, resourceId, date, timeZone: building.timeZone }, true);
   }
 
   private applyRange(): void {
