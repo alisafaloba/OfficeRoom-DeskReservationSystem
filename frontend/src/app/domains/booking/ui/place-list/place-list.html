@@ -1,0 +1,52 @@
+@if (places().length === 0) {
+  <p class="text-sm text-slate-600" i18n="@@book.noPlaces">This floor has no places yet.</p>
+} @else {
+  <ul
+    class="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white shadow-sm"
+    [attr.aria-busy]="busy()"
+  >
+    @for (r of places(); track r.resourceId) {
+      <li
+        class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"
+        [attr.data-resource]="r.name"
+      >
+        <div class="min-w-0 flex-1">
+          <p class="font-medium">{{ r.name }}</p>
+          <p class="text-xs text-slate-500">
+            {{ typeLabel(r.type) }}
+            @for (b of r.bookings; track b.startsAt) {
+              <span class="ml-2 tabular-nums">
+                {{ time(b.startsAt) }}–{{ time(b.endsAt) }}
+                @if (b.mine) {
+                  <ng-container i18n="@@book.bookedByYou">(you)</ng-container>
+                } @else if (b.bookedBy) {
+                  ({{ b.bookedBy }})
+                }
+              </span>
+            }
+          </p>
+        </div>
+        @if (r.bookable) {
+          <span
+            class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700"
+            [attr.data-status]="r.status"
+          >
+            <app-status-icon [status]="r.status" />
+            {{ statusLabel(r.status) }}
+          </span>
+        }
+        @if (bookableAsDesk(r)) {
+          <button
+            type="button"
+            class="min-h-9 rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+            [disabled]="!canBook(r) || !bookingReady()"
+            (click)="book.emit(r)"
+            i18n="@@book.book"
+          >
+            Book
+          </button>
+        }
+      </li>
+    }
+  </ul>
+}

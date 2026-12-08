@@ -10,7 +10,7 @@ import { UserManagement } from '@app/admin/feature-user-management/user-manageme
 import { Home } from '@app/home/feature-home/home';
 import { Profile } from '@app/profile/feature-profile/profile';
 import { TwoFactorSettings } from '@app/profile/feature-two-factor/two-factor-settings';
-import { BookDesk } from '@app/booking/feature-book-desk/book-desk';
+import { Book } from '@app/booking/feature-book/book';
 import { FloorPlanEditor } from '@app/spaces/feature-floor-plan/floor-plan-editor';
 import { NotificationStore } from '@app/shared/notification/data/notification-store';
 import { routes } from './app.routes';
@@ -66,11 +66,11 @@ describe('app routes', () => {
     expect(notice()).toBe('This page is only available to administrators.');
   });
 
-  it('opens "Book a desk" for an employee', async () => {
+  it('opens Book for an employee', async () => {
     await signInAs('USER');
     const harness = await RouterTestingHarness.create();
 
-    await harness.navigateByUrl('/book', BookDesk);
+    await harness.navigateByUrl('/book', Book);
     http.expectOne('/api/v1/bookings/desk/settings').flush({ halfDaySplit: '13:00:00', maxDaysAhead: 90, stepMinutes: 15 });
     http.expectOne('/api/v1/buildings').flush([]);
 

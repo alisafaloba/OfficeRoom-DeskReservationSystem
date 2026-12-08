@@ -1,0 +1,374 @@
+<svg
+  #svg
+  class="block size-full touch-none select-none bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400"
+  xmlns="http://www.w3.org/2000/svg"
+  data-testid="floor-map"
+  tabindex="0"
+  role="group"
+  [attr.aria-label]="label()"
+  (pointerdown)="onPointerDown($event)"
+  (pointermove)="onPointerMove($event)"
+  (pointerup)="onPointerUp($event)"
+  (pointercancel)="onPointerCancel($event)"
+  (wheel)="onWheel($event)"
+  (keydown)="onKeyDown($event)"
+>
+  <defs appStatusPatterns idPrefix="map" [scale]="unit()"></defs>
+  <defs>
+    <!-- Same decor as the editor (E3), so the plan looks the way the admin drew it. -->
+    <symbol id="map-door" viewBox="0 0 90 20" preserveAspectRatio="none">
+      <rect x="0" y="6" width="90" height="8" class="fill-white" />
+      <path d="M0 10 H4 M86 10 H90" class="stroke-stone-500" stroke-width="3" fill="none" />
+    </symbol>
+    <symbol id="map-window" viewBox="0 0 120 20" preserveAspectRatio="none">
+      <rect
+        x="0"
+        y="2"
+        width="120"
+        height="16"
+        class="fill-sky-100 stroke-sky-600"
+        stroke-width="2"
+      />
+      <path d="M0 10 H120" class="stroke-sky-600" stroke-width="2" />
+    </symbol>
+    <symbol id="map-stairs" viewBox="0 0 120 240" preserveAspectRatio="none">
+      <rect
+        x="1"
+        y="1"
+        width="118"
+        height="238"
+        class="fill-stone-50 stroke-stone-500"
+        stroke-width="2"
+      />
+      <path
+        d="M1 40 H119 M1 80 H119 M1 120 H119 M1 160 H119 M1 200 H119"
+        class="stroke-stone-500"
+        stroke-width="2"
+      />
+    </symbol>
+    <symbol id="map-elevator" viewBox="0 0 200 200" preserveAspectRatio="none">
+      <rect
+        x="2"
+        y="2"
+        width="196"
+        height="196"
+        class="fill-stone-50 stroke-stone-500"
+        stroke-width="4"
+      />
+      <path d="M2 2 L198 198 M198 2 L2 198" class="stroke-stone-400" stroke-width="3" />
+    </symbol>
+    <symbol id="map-plant" viewBox="0 0 60 60" preserveAspectRatio="none">
+      <circle cx="30" cy="30" r="27" class="fill-green-200 stroke-green-700" stroke-width="3" />
+      <circle cx="30" cy="30" r="12" class="fill-green-500" />
+    </symbol>
+  </defs>
+
+  @if (background(); as layer) {
+    <g [attr.transform]="worldTransform()" class="pointer-events-none" data-background>
+      <image
+        [attr.href]="layer.url"
+        x="0"
+        y="0"
+        [attr.width]="layer.width"
+        [attr.height]="layer.height"
+        [attr.opacity]="layer.opacity"
+        [attr.transform]="backgroundTransform(layer)"
+        preserveAspectRatio="none"
+      />
+    </g>
+  }
+
+  <g [attr.transform]="worldTransform()">
+    @for (element of elements(); track element.id) {
+      @let p = place(element);
+      @if (element.type === 'ZONE') {
+        <polygon
+          data-element="ZONE"
+          [attr.points]="points(element.points)"
+          class="pointer-events-none fill-sky-500/15 stroke-sky-600"
+          stroke-width="1.5"
+          stroke-dasharray="6 4"
+          vector-effect="non-scaling-stroke"
+        />
+      } @else if (element.type === 'WALL') {
+        <polyline
+          data-element="WALL"
+          [attr.points]="points(element.points)"
+          [attr.stroke-width]="wallWidth(element.thickness)"
+          class="pointer-events-none fill-none stroke-slate-800"
+          stroke-linejoin="miter"
+          stroke-linecap="square"
+        />
+      } @else if (element.type === 'OUTLINE') {
+        <polygon
+          data-element="OUTLINE"
+          [attr.points]="points(element.points)"
+          [attr.stroke-width]="wallWidth(element.thickness)"
+          class="pointer-events-none fill-none stroke-slate-950"
+          stroke-linejoin="miter"
+        />
+      } @else if (element.type === 'DECOR') {
+        <g
+          data-element="DECOR"
+          class="pointer-events-none"
+          [attr.transform]="placedTransform(element)"
+        >
+          <use
+            [attr.href]="'#map-' + element.kind.toLowerCase()"
+            [attr.x]="-element.width / 2"
+            [attr.y]="-element.height / 2"
+            [attr.width]="element.width"
+            [attr.height]="element.height"
+          />
+        </g>
+      } @else if (element.type === 'ROOM' || element.type === 'BREAK_ROOM') {
+        <g
+          [attr.data-element]="element.type"
+          [attr.data-resource-id]="p?.resource?.resourceId"
+          [attr.data-status]="p?.look ? p?.resource?.status : null"
+          [attr.role]="p ? 'button' : null"
+          [attr.tabindex]="p ? 0 : null"
+          [attr.aria-label]="p ? placeLabel(p) : null"
+          [class.cursor-pointer]="!!p"
+          class="outline-none"
+        >
+          <polygon
+            [attr.points]="points(element.points)"
+            [attr.class]="
+              shapeClass(
+                p,
+                element.type === 'ROOM'
+                  ? 'fill-amber-50 stroke-amber-600'
+                  : 'fill-orange-50 stroke-orange-500'
+              )
+            "
+            stroke-width="2"
+            vector-effect="non-scaling-stroke"
+          />
+          @if (pattern(p); as fill) {
+            <polygon
+              [attr.points]="points(element.points)"
+              [attr.fill]="fill"
+              class="pointer-events-none"
+            />
+          }
+        </g>
+      } @else if (
+        element.type === 'DESK' || element.type === 'PHONE_BOOTH' || element.type === 'PARKING_SPOT'
+      ) {
+        <g
+          [attr.data-element]="element.type"
+          [attr.data-resource-id]="p?.resource?.resourceId"
+          [attr.data-status]="p?.look ? p?.resource?.status : null"
+          [attr.role]="p ? 'button' : null"
+          [attr.tabindex]="p ? 0 : null"
+          [attr.aria-label]="p ? placeLabel(p) : null"
+          [class.cursor-pointer]="!!p"
+          class="outline-none"
+          [attr.transform]="placedTransform(element)"
+        >
+          <rect
+            [attr.x]="-element.width / 2"
+            [attr.y]="-element.height / 2"
+            [attr.width]="element.width"
+            [attr.height]="element.height"
+            [attr.rx]="cornerRadius(element)"
+            [attr.class]="shapeClass(p, 'fill-slate-100 stroke-slate-400')"
+            stroke-width="2"
+            vector-effect="non-scaling-stroke"
+          />
+          @if (pattern(p); as fill) {
+            <rect
+              class="pointer-events-none"
+              [attr.x]="-element.width / 2"
+              [attr.y]="-element.height / 2"
+              [attr.width]="element.width"
+              [attr.height]="element.height"
+              [attr.rx]="cornerRadius(element)"
+              [attr.fill]="fill"
+            />
+          }
+        </g>
+      }
+    }
+
+    <!-- The place picked last, ringed so it can be found again on the map. -->
+    @for (element of elements(); track element.id) {
+      @if (selectedId() && place(element)?.resource?.resourceId === selectedId()) {
+        @if ('position' in element) {
+          <rect
+            data-selected
+            class="pointer-events-none fill-none stroke-indigo-600"
+            [attr.transform]="placedTransform(element)"
+            [attr.x]="-element.width / 2 - 4 * unit()"
+            [attr.y]="-element.height / 2 - 4 * unit()"
+            [attr.width]="element.width + 8 * unit()"
+            [attr.height]="element.height + 8 * unit()"
+            stroke-width="3"
+            stroke-dasharray="6 3"
+            vector-effect="non-scaling-stroke"
+          />
+        } @else if ('points' in element) {
+          <polygon
+            data-selected
+            class="pointer-events-none fill-none stroke-indigo-600"
+            [attr.points]="points(element.points)"
+            stroke-width="4"
+            stroke-dasharray="6 3"
+            vector-effect="non-scaling-stroke"
+          />
+        }
+      }
+    }
+
+    <!-- Badges and names last, so no shape ever covers one. -->
+    @for (element of elements(); track element.id) {
+      @let p = place(element);
+      @if (
+        p &&
+        (element.type === 'DESK' ||
+          element.type === 'PHONE_BOOTH' ||
+          element.type === 'PARKING_SPOT' ||
+          element.type === 'ROOM' ||
+          element.type === 'BREAK_ROOM')
+      ) {
+        @if (p.look; as look) {
+          <g
+            class="pointer-events-none"
+            [attr.transform]="badgeTransform(element)"
+            [attr.data-badge]="p.resource.status"
+          >
+            <circle r="11" [attr.class]="'fill-white ' + look.stroke" stroke-width="1.5" />
+            <path
+              transform="translate(-7.5 -7.5) scale(0.625)"
+              [attr.d]="look.icon"
+              [attr.fill]="look.iconFilled ? 'currentColor' : 'none'"
+              stroke="currentColor"
+              stroke-width="2.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              [attr.class]="look.text"
+            />
+          </g>
+        }
+        @if ('position' in element) {
+          <g
+            class="pointer-events-none"
+            [attr.transform]="placedLabelTransform(element)"
+            [attr.data-label-for]="p.resource.resourceId"
+          >
+            <text
+              text-anchor="middle"
+              dominant-baseline="middle"
+              [attr.font-size]="labelFontPx"
+              class="fill-slate-900 font-medium"
+              stroke="white"
+              stroke-width="3"
+              stroke-linejoin="round"
+              paint-order="stroke"
+            >
+              {{ placedName(element, p.resource.name) }}
+            </text>
+          </g>
+        } @else if ('points' in element) {
+          <g
+            class="pointer-events-none"
+            [attr.transform]="roomLabelTransform(element.points)"
+            [attr.data-label-for]="p.resource.resourceId"
+          >
+            <text
+              text-anchor="middle"
+              dominant-baseline="middle"
+              [attr.font-size]="labelFontPx"
+              class="fill-slate-900 font-semibold"
+              stroke="white"
+              stroke-width="3"
+              stroke-linejoin="round"
+              paint-order="stroke"
+            >
+              {{ roomName(element.points, p.resource.name) }}
+            </text>
+          </g>
+        }
+      } @else if (element.type === 'ZONE' && element.label) {
+        <g class="pointer-events-none" [attr.transform]="roomLabelTransform(element.points)">
+          <text
+            text-anchor="middle"
+            dominant-baseline="middle"
+            [attr.font-size]="labelFontPx"
+            class="fill-sky-900 italic"
+            stroke="white"
+            stroke-width="3"
+            stroke-linejoin="round"
+            paint-order="stroke"
+          >
+            {{ roomName(element.points, element.label) }}
+          </text>
+        </g>
+      } @else if ((element.type === 'ROOM' || element.type === 'BREAK_ROOM') && element.label) {
+        <g class="pointer-events-none" [attr.transform]="roomLabelTransform(element.points)">
+          <text
+            text-anchor="middle"
+            dominant-baseline="middle"
+            [attr.font-size]="labelFontPx"
+            class="fill-slate-700"
+            stroke="white"
+            stroke-width="3"
+            stroke-linejoin="round"
+            paint-order="stroke"
+          >
+            {{ roomName(element.points, element.label) }}
+          </text>
+        </g>
+      }
+    }
+  </g>
+</svg>
+
+<div
+  class="absolute right-2 bottom-2 flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm"
+>
+  <button
+    type="button"
+    class="flex size-11 items-center justify-center text-xl text-slate-700 hover:bg-slate-50"
+    (click)="zoomIn()"
+    i18n-aria-label="@@book.map.zoomIn"
+    aria-label="Zoom in"
+    i18n-title="@@book.map.zoomIn"
+    title="Zoom in"
+  >
+    +
+  </button>
+  <button
+    type="button"
+    class="flex size-11 items-center justify-center border-t border-slate-200 text-xl text-slate-700 hover:bg-slate-50"
+    (click)="zoomOut()"
+    i18n-aria-label="@@book.map.zoomOut"
+    aria-label="Zoom out"
+    i18n-title="@@book.map.zoomOut"
+    title="Zoom out"
+  >
+    −
+  </button>
+  <button
+    type="button"
+    class="flex size-11 items-center justify-center border-t border-slate-200 text-slate-700 hover:bg-slate-50"
+    (click)="fit()"
+    i18n-aria-label="@@book.map.fit"
+    aria-label="Fit the plan to the map"
+    i18n-title="@@book.map.fit"
+    title="Fit the plan to the map"
+  >
+    <svg
+      viewBox="0 0 24 24"
+      class="size-5"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      aria-hidden="true"
+    >
+      <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
+    </svg>
+  </button>
+</div>

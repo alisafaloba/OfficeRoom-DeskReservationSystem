@@ -68,7 +68,11 @@ describe('DeskBookingForm', () => {
   });
 
   /** `now` fixes the clock, e.g. to book today; by default the real time. */
-  function create(date: string | null = MONDAY, now?: Date): void {
+  function create(
+    date: string | null = MONDAY,
+    now?: Date,
+    slot: { start: string; end: string } | null = null,
+  ): void {
     if (now) TestBed.configureTestingModule({ providers: [{ provide: NOW, useValue: () => now }] });
     fixture = TestBed.createComponent(DeskBookingForm);
     fixture.componentRef.setInput('settings', settings);
@@ -76,6 +80,7 @@ describe('DeskBookingForm', () => {
     fixture.componentRef.setInput('resourceName', 'Desk 3.14');
     fixture.componentRef.setInput('building', building);
     fixture.componentRef.setInput('initialDate', date);
+    fixture.componentRef.setInput('initialSlot', slot);
     submitted = [];
     fixture.componentInstance.submitted.subscribe((v) => submitted.push(v));
     fixture.detectChanges();
@@ -96,6 +101,35 @@ describe('DeskBookingForm', () => {
     submit();
 
     expect(submitted).toEqual([{ resourceId: 'r1', date: MONDAY, mode: 'FULL_DAY' }]);
+  });
+
+  it('starts on the preset that books exactly the time picked on the map', () => {
+    create(MONDAY, undefined, { start: '13:00', end: '18:00' });
+    submit();
+
+    expect(submitted).toEqual([{ resourceId: 'r1', date: MONDAY, mode: 'AFTERNOON' }]);
+  });
+
+  it('starts on custom times snapped inside any other time picked on the map', () => {
+    create(MONDAY, undefined, { start: '09:10', end: '11:50' });
+
+    expect(query<HTMLInputElement>('#desk-booking-mode-CUSTOM').checked).toBe(true);
+    submit();
+    expect(submitted).toEqual([
+      { resourceId: 'r1', date: MONDAY, mode: 'CUSTOM', startTime: '09:15', endTime: '11:45' },
+    ]);
+  });
+
+  it('books what is open of a picked time that reaches past the opening hours', () => {
+    create(MONDAY, undefined, { start: '06:00', end: '22:00' });
+    submit();
+    expect(submitted).toEqual([{ resourceId: 'r1', date: MONDAY, mode: 'FULL_DAY' }]);
+
+    create(MONDAY, undefined, { start: '10:00', end: '22:00' });
+    submit();
+    expect(submitted).toEqual([
+      { resourceId: 'r1', date: MONDAY, mode: 'CUSTOM', startTime: '10:00', endTime: '18:00' },
+    ]);
   });
 
   it('books a half day without times', () => {

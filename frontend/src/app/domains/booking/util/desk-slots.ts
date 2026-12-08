@@ -118,12 +118,14 @@ export function timeSteps(from: string, to: string, stepMinutes: number): string
   return steps;
 }
 
-function minutes(time: string): number {
+/** `HH:mm` → minutes since midnight. */
+export function minutes(time: string): number {
   const [h, m] = time.split(':').map(Number);
   return h * 60 + m;
 }
 
-function clock(totalMinutes: number): string {
+/** Minutes since midnight → `HH:mm` (1440 is `24:00`). */
+export function clock(totalMinutes: number): string {
   return `${pad(Math.floor(totalMinutes / 60))}:${pad(totalMinutes % 60)}`;
 }
 

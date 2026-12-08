@@ -8,6 +8,7 @@ import {
   input,
   linkedSignal,
   output,
+  untracked,
   viewChild,
 } from '@angular/core';
 import {
@@ -49,6 +50,11 @@ export class DeskBookingForm {
   readonly settings = input.required<DeskBookingSettings>();
   /** Preselected date (`YYYY-MM-DD`), e.g. the one picked on the floor plan; defaults to today. */
   readonly initialDate = input<string | null>(null);
+  /**
+   * Preselected time on that date (`HH:mm`), e.g. the range picked on the floor plan: the preset
+   * that books exactly this, else a custom slot snapped inside it to the time grid.
+   */
+  readonly initialSlot = input<LocalSlot | null>(null);
   readonly saving = input(false);
   readonly error = input<string | null>(null);
   /** Set once the booking is stored; the dialog then shows it instead of the form. */
@@ -116,7 +122,7 @@ export class DeskBookingForm {
   >({
     source: this.presets,
     computation: (presets, previous) => {
-      const mode = previous?.value ?? 'FULL_DAY';
+      const mode = previous?.value ?? this.initialMode(presets);
       const closed = presets.get('FULL_DAY') === null;
       return mode === 'CUSTOM' || closed || presets.get(mode) !== null ? mode : 'FULL_DAY';
     },
@@ -137,7 +143,11 @@ export class DeskBookingForm {
   /** Kept while it is still a choice, otherwise the first one. */
   protected readonly startTime = linkedSignal<readonly string[], string>({
     source: this.startChoices,
-    computation: keepOrFirst,
+    computation: (choices, previous) => {
+      const initial = untracked(this.initialSlot);
+      if (previous || !initial) return keepOrFirst(choices, previous);
+      return choices.find((t) => t >= initial.start) ?? keepOrFirst(choices);
+    },
   });
   protected readonly endChoices = computed(() => {
     const hours = this.hours();
@@ -147,7 +157,11 @@ export class DeskBookingForm {
   /** Kept while it is still a choice, otherwise the first one. */
   protected readonly endTime = linkedSignal<readonly string[], string>({
     source: this.endChoices,
-    computation: keepOrFirst,
+    computation: (choices, previous) => {
+      const initial = untracked(this.initialSlot);
+      if (previous || !initial) return keepOrFirst(choices, previous);
+      return choices.filter((t) => t <= initial.end).at(-1) ?? keepOrFirst(choices);
+    },
   });
 
   protected readonly canSubmit = computed(() => {
@@ -166,6 +180,24 @@ export class DeskBookingForm {
       const el = this.dialog().nativeElement;
       if (!el.open) el.showModal();
     });
+  }
+
+  /** The preset that books exactly the initial slot, else custom; full day without one. */
+  private initialMode(presets: ReadonlyMap<DeskBookingMode, LocalSlot | null>): DeskBookingMode {
+    const initial = untracked(this.initialSlot);
+    const hours = untracked(this.hours);
+    if (!initial) return 'FULL_DAY';
+    // A time reaching past the opening hours books what is open of it.
+    const open = hours
+      ? {
+          start: initial.start > hours.start ? initial.start : hours.start,
+          end: initial.end < hours.end ? initial.end : hours.end,
+        }
+      : initial;
+    const preset = DESK_BOOKING_MODES.find(
+      (m) => m !== 'CUSTOM' && sameSlot(presets.get(m) ?? null, open),
+    );
+    return preset ?? 'CUSTOM';
   }
 
   protected onDate(event: Event): void {
