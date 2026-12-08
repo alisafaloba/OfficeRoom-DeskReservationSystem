@@ -51,6 +51,8 @@ public enum ErrorCode {
     USER_ALREADY_HAS_DESK(HttpStatus.CONFLICT, "You already have a desk booked for this time"),
     BOOKING_NOT_MOVABLE(HttpStatus.CONFLICT, "Only confirmed bookings can be moved"),
     ATTENDEE_NOT_FOUND(HttpStatus.BAD_REQUEST, "One or more attendees are not known users"),
+    ATTENDEE_INACTIVE(HttpStatus.BAD_REQUEST, "One or more attendees are deactivated"),
+    ROOM_CAPACITY_EXCEEDED(HttpStatus.BAD_REQUEST, "The room does not have enough seats for everyone"),
     LAST_ADMIN_REQUIRED(HttpStatus.CONFLICT, "At least one active administrator must remain"),
     ACCOUNT_DEACTIVATED(HttpStatus.FORBIDDEN, "This account has been deactivated — contact an administrator"),
     CONCURRENT_MODIFICATION(HttpStatus.CONFLICT, "The resource was modified concurrently — reload and retry"),

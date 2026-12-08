@@ -235,4 +235,29 @@
       }
     }
   }
+
+  @if (meetingFor(); as r) {
+    @if (store.building(); as b) {
+      @if (booking.settings(); as settings) {
+        @if (auth.user(); as me) {
+          <app-meeting-booking-form
+            [resourceId]="r.resourceId"
+            [roomName]="r.name"
+            [capacity]="meeting.room()?.capacity ?? null"
+            [roomError]="meeting.roomError()"
+            [building]="b"
+            [settings]="settings"
+            [organiserId]="me.id"
+            [initialDate]="store.date()"
+            [initialSlot]="store.range()"
+            [saving]="meeting.saving()"
+            [error]="meeting.error()"
+            [confirmation]="meeting.confirmation()"
+            (submitted)="bookMeeting($event)"
+            (closed)="closeMeeting()"
+          />
+        }
+      }
+    }
+  }
 </section>

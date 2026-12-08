@@ -8,6 +8,7 @@ import com.example.template.user.dto.CreateUserRequest;
 import com.example.template.user.dto.UpdateOwnProfileRequest;
 import com.example.template.user.dto.UpdateUserRequest;
 import com.example.template.user.dto.UserResponse;
+import com.example.template.user.dto.UserSummary;
 import com.example.template.user.service.UserService;
 import jakarta.validation.Valid;
 import org.jspecify.annotations.Nullable;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -58,6 +60,18 @@ public class UserController {
     }
 
     /** Open to every role; the service's scope guard limits employees to their own record. */
+    /**
+     * Colleagues for the attendee picker (E5.T4): active users whose name or e-mail contains
+     * {@code q}. Open to every signed-in user, so it answers names and e-mails only.
+     */
+    @GetMapping(path = "/search", version = "1")
+    @PreAuthorize("isAuthenticated()")
+    public List<UserSummary> search(
+            @RequestParam(required = false) @Nullable String q,
+            @RequestParam(required = false) @Nullable Integer limit) {
+        return userService.search(q, limit);
+    }
+
     @GetMapping(path = "/{id}", version = "1")
     @PreAuthorize("isAuthenticated()")
     public UserResponse getById(@AuthenticationPrincipal AuthPrincipal principal, @PathVariable UUID id) {

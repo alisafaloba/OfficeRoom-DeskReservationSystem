@@ -70,11 +70,15 @@ class BookingConflictIT extends AbstractIntegrationTest {
     }
 
     private UUID resource() {
+        return resource("DESK");
+    }
+
+    private UUID resource(String type) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update(
-                "INSERT INTO resources (id, created_at, updated_at, version, floor_id, name, type)"
-                        + " VALUES (?, now(), now(), 0, ?, ?, 'DESK')",
-                id, floorId, "Desk " + id);
+                "INSERT INTO resources (id, created_at, updated_at, version, floor_id, name, type, capacity)"
+                        + " VALUES (?, now(), now(), 0, ?, ?, ?, 10)",
+                id, floorId, type + " " + id, type);
         return id;
     }
 
@@ -230,7 +234,7 @@ class BookingConflictIT extends AbstractIntegrationTest {
     @Test
     @DisplayName("service: answers ATTENDEE_NOT_FOUND, not a foreign key 500, for an attendee who is not a user")
     void create_unknownAttendee() {
-        UUID room = resource();
+        UUID room = resource("MEETING_ROOM");
         var request = new CreateBookingRequest(
                 room,
                 BookingType.MEETING_ROOM,

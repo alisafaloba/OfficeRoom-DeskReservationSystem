@@ -88,14 +88,13 @@ public class BookingService {
     /**
      * Books a resource for {@code userId} as CONFIRMED.
      *
-     * <p>The type comes from the caller and is not yet checked against the resource: {@code
-     * ResourceType} has no meeting room yet, so every bookable resource is desk-like today. The
-     * meeting-room booking flow adds that check (or derives the type from the resource) together
-     * with the new resource type.
+     * <p>The type must fit the resource: a MEETING_ROOM booking takes a meeting room, a DESK
+     * booking any other bookable resource (desk, phone booth, parking spot).
      *
      * @throws ApiException INVALID_TIME_RANGE if the start is not before the end; VALIDATION_FAILED
      *     if a DESK booking has a title, description or attendees; RESOURCE_NOT_FOUND;
-     *     RESOURCE_NOT_BOOKABLE for display-only resources; RESOURCE_UNAVAILABLE in MAINTENANCE, or
+     *     RESOURCE_NOT_BOOKABLE for display-only resources and for a type that does not fit the
+     *     resource; RESOURCE_UNAVAILABLE in MAINTENANCE, or
      *     RESTRICTED for a non-admin; ATTENDEE_NOT_FOUND if an attendee id is
      *     not a user; USER_ALREADY_HAS_DESK if a DESK booking overlaps another of the user's
      *     bookings on a resource of the same type; BOOKING_CONFLICT if an occupying booking overlaps
@@ -108,6 +107,7 @@ public class BookingService {
                 request.attendeeIds() == null ? Set.of() : new LinkedHashSet<>(request.attendeeIds());
         requireNoMeetingDetailsOnDesk(request, attendeeIds);
         var resource = requireBookableResource(request.resourceId(), userId);
+        requireTypeFits(request.type(), resource.getType());
         requireKnownUsers(attendeeIds);
         if (request.type() == BookingType.DESK) {
             requireNoOtherOfSameType(userId, resource.getType(), request.startsAt(), request.endsAt(), null);
@@ -149,6 +149,9 @@ public class BookingService {
             var resource = newResource
                     ? requireBookableResource(request.resourceId(), booking.getUserId())
                     : requireResource(request.resourceId());
+            if (newResource) {
+                requireTypeFits(booking.getType(), resource.getType());
+            }
             if (booking.getType() == BookingType.DESK) {
                 requireNoOtherOfSameType(
                         booking.getUserId(), resource.getType(), request.startsAt(), request.endsAt(), bookingId);
@@ -258,6 +261,21 @@ public class BookingService {
             throw new ApiException(
                     ErrorCode.USER_ALREADY_HAS_DESK,
                     "You already have a " + type.noun() + " booked for this time");
+        }
+    }
+
+    /**
+     * A meeting goes into a meeting room and only there; desks, phone booths and parking spots
+     * take DESK bookings. Keeps a meeting off a desk even when a caller skips its flow's check.
+     */
+    static void requireTypeFits(BookingType bookingType, ResourceType resourceType) {
+        boolean meetingRoom = resourceType == ResourceType.MEETING_ROOM;
+        if (meetingRoom != (bookingType == BookingType.MEETING_ROOM)) {
+            throw new ApiException(
+                    ErrorCode.RESOURCE_NOT_BOOKABLE,
+                    meetingRoom
+                            ? "A meeting room is booked as a meeting, not as a desk"
+                            : "A " + resourceType.noun() + " cannot be booked as a meeting room");
         }
     }
 

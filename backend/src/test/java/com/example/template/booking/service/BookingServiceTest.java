@@ -288,7 +288,7 @@ class BookingServiceTest {
     @Test
     @DisplayName("creates a CONFIRMED booking with meeting details for a free slot")
     void create_freeSlot() {
-        resourceOfType(ResourceType.DESK);
+        resourceOfType(ResourceType.MEETING_ROOM);
         noOverlap();
         savesWithIdAndTimestamps();
         UUID attendee = UUID.randomUUID();
@@ -310,6 +310,61 @@ class BookingServiceTest {
         assertThat(response.title()).isEqualTo("Planning");
         assertThat(response.description()).isNull();
         assertThat(response.attendeeIds()).containsExactly(attendee);
+    }
+
+    @Test
+    @DisplayName("rejects a meeting on a desk and a desk booking on a meeting room with RESOURCE_NOT_BOOKABLE")
+    void create_typeMustFitResource() {
+        resourceOfType(ResourceType.DESK);
+        assertCode(
+                () -> service.create(
+                        USER_ID,
+                        new CreateBookingRequest(RESOURCE_ID, BookingType.MEETING_ROOM, TEN, ELEVEN, "Sync", null, null)),
+                ErrorCode.RESOURCE_NOT_BOOKABLE);
+
+        resourceOfType(ResourceType.MEETING_ROOM);
+        assertCode(
+                () -> service.create(
+                        USER_ID, new CreateBookingRequest(RESOURCE_ID, BookingType.DESK, TEN, ELEVEN, null, null, null)),
+                ErrorCode.RESOURCE_NOT_BOOKABLE);
+        verify(bookingRepository, never()).lockResourceForWriting(any());
+        verify(bookingRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("refuses to move a desk booking into a meeting room")
+    void move_typeMustFitNewResource() {
+        var booking = stored(BookingStatus.CONFIRMED);
+        UUID room = UUID.randomUUID();
+        resourceOfType(room, ResourceType.MEETING_ROOM);
+
+        assertCode(
+                () -> service.move(BOOKING_ID, new MoveBookingRequest(room, TEN, ELEVEN)),
+                ErrorCode.RESOURCE_NOT_BOOKABLE);
+        assertThat(booking.getResourceId()).isNotEqualTo(room);
+        verify(bookingRepository, never()).saveAndFlush(any());
+    }
+
+    @ParameterizedTest(name = "{0} booking on a {1}")
+    @MethodSource("typeFits")
+    @DisplayName("matches booking types to resource types")
+    void requireTypeFits(BookingType bookingType, ResourceType resourceType, boolean fits) {
+        if (fits) {
+            BookingService.requireTypeFits(bookingType, resourceType);
+        } else {
+            assertCode(() -> BookingService.requireTypeFits(bookingType, resourceType), ErrorCode.RESOURCE_NOT_BOOKABLE);
+        }
+    }
+
+    static Stream<Arguments> typeFits() {
+        return Stream.of(
+                Arguments.of(BookingType.DESK, ResourceType.DESK, true),
+                Arguments.of(BookingType.DESK, ResourceType.PHONE_BOOTH, true),
+                Arguments.of(BookingType.DESK, ResourceType.PARKING_SPOT, true),
+                Arguments.of(BookingType.DESK, ResourceType.MEETING_ROOM, false),
+                Arguments.of(BookingType.MEETING_ROOM, ResourceType.MEETING_ROOM, true),
+                Arguments.of(BookingType.MEETING_ROOM, ResourceType.DESK, false),
+                Arguments.of(BookingType.MEETING_ROOM, ResourceType.PHONE_BOOTH, false));
     }
 
     @Test
@@ -343,7 +398,7 @@ class BookingServiceTest {
     @Test
     @DisplayName("rejects an unknown attendee with ATTENDEE_NOT_FOUND before locking or saving")
     void create_unknownAttendee() {
-        resourceOfType(ResourceType.DESK);
+        resourceOfType(ResourceType.MEETING_ROOM);
         UUID known = UUID.randomUUID();
         UUID unknown = UUID.randomUUID();
         when(userRepository.countByIdIn(Set.of(known, unknown))).thenReturn(1L);
@@ -534,7 +589,7 @@ class BookingServiceTest {
     @Test
     @DisplayName("does not apply the one-desk rule to meeting rooms")
     void create_meetingRoomSkipsDeskRule() {
-        resourceOfType(ResourceType.DESK);
+        resourceOfType(ResourceType.MEETING_ROOM);
         noOverlap();
         savesWithIdAndTimestamps();
 

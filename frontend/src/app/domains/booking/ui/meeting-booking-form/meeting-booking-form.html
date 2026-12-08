@@ -1,0 +1,263 @@
+<dialog
+  #dialog
+  class="m-auto w-full max-w-lg rounded-xl bg-white p-6 shadow-xl backdrop:bg-slate-900/40"
+  aria-labelledby="meeting-booking-title"
+  (cancel)="$event.preventDefault(); closed.emit()"
+>
+  <h2 id="meeting-booking-title" class="text-lg font-semibold" i18n="@@meetingBooking.title">
+    Book {{ roomName() }}
+  </h2>
+  <p class="mt-1 text-xs text-slate-500" i18n="@@meetingBooking.timeZone">
+    All times are in {{ timeZone() }}.
+  </p>
+
+  @if (confirmation(); as done) {
+    <div class="mt-4 rounded-md bg-green-50 px-3 py-3 text-sm text-green-800" role="status">
+      <p class="font-medium" i18n="@@meetingBooking.confirmed">Your meeting is booked.</p>
+      <p class="mt-1" data-testid="meeting-confirmed-slot" i18n="@@meetingBooking.confirmedSlot">
+        {{ done.booking.title }} in {{ roomName() }} on {{ done.date }},
+        {{ hhmm(done.startTime) }}–{{ hhmm(done.endTime) }}
+      </p>
+      @if (done.attendees.length > 0) {
+        <p class="mt-1" data-testid="meeting-confirmed-attendees">
+          <ng-container i18n="@@meetingBooking.confirmedInvited">Invited:</ng-container>
+          @for (c of done.attendees; track c.id; let last = $last) {
+            {{ name(c) }}{{ last ? '' : ', ' }}
+          }
+        </p>
+      }
+    </div>
+    <div class="flex justify-end pt-4">
+      <button
+        type="button"
+        class="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500"
+        (click)="closed.emit()"
+        i18n="@@meetingBooking.done"
+      >
+        Done
+      </button>
+    </div>
+  } @else {
+    <form class="mt-4 space-y-4" novalidate (submit)="$event.preventDefault(); save()">
+      <div>
+        <label
+          for="meeting-title"
+          class="block text-sm font-medium text-slate-700"
+          i18n="@@meetingBooking.titleLabel"
+          >Title</label
+        >
+        <input
+          id="meeting-title"
+          type="text"
+          required
+          autocomplete="off"
+          class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+          [class.border-red-400]="titleMissing() || titleTooLong()"
+          [attr.aria-invalid]="titleMissing() || titleTooLong()"
+          aria-describedby="meeting-title-hint"
+          [value]="title()"
+          (input)="onTitle($event)"
+        />
+        <p
+          id="meeting-title-hint"
+          class="mt-1 flex justify-between gap-2 text-xs"
+          [class.text-red-600]="titleMissing() || titleTooLong()"
+          [class.text-slate-500]="!titleMissing() && !titleTooLong()"
+        >
+          <span [attr.role]="titleMissing() || titleTooLong() ? 'alert' : null">
+            @if (titleMissing()) {
+              <ng-container i18n="@@meetingBooking.titleRequired">Enter a title.</ng-container>
+            } @else if (titleTooLong()) {
+              <ng-container i18n="@@meetingBooking.titleTooLong"
+                >Keep the title to {{ titleMax }} characters.</ng-container
+              >
+            }
+          </span>
+          <span class="tabular-nums">{{ titleTrimmed().length }}/{{ titleMax }}</span>
+        </p>
+      </div>
+
+      <div>
+        <label
+          for="meeting-date"
+          class="block text-sm font-medium text-slate-700"
+          i18n="@@meetingBooking.date"
+          >Date</label
+        >
+        <input
+          id="meeting-date"
+          type="date"
+          required
+          class="mt-1 block w-44 rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+          [min]="today()"
+          [max]="lastDate()"
+          [value]="date()"
+          (change)="onDate($event)"
+        />
+        @if (date() < today()) {
+          <p class="mt-1 text-xs text-red-600" role="alert" i18n="@@meetingBooking.pastDate">
+            Pick today or a later date.
+          </p>
+        } @else if (date() > lastDate()) {
+          <p class="mt-1 text-xs text-red-600" role="alert" i18n="@@meetingBooking.tooFarAhead">
+            Meetings can be booked at most {{ maxDaysAhead() }} days ahead.
+          </p>
+        } @else if (!hours()) {
+          <p class="mt-1 text-xs text-red-600" role="alert" i18n="@@meetingBooking.closed">
+            The building is closed on this day.
+          </p>
+        } @else if (dayOver()) {
+          <p class="mt-1 text-xs text-red-600" role="alert" i18n="@@meetingBooking.dayOver">
+            There is no time left to book today.
+          </p>
+        } @else if (hours(); as open) {
+          <p class="mt-1 text-xs text-slate-500" i18n="@@meetingBooking.openingHours">
+            Open {{ open.start }}–{{ open.end }}
+          </p>
+        }
+      </div>
+
+      @if (hours() && !dayOver()) {
+        <div class="flex gap-4">
+          <div>
+            <label
+              for="meeting-start"
+              class="block text-sm font-medium text-slate-700"
+              i18n="@@meetingBooking.start"
+              >From</label
+            >
+            <select
+              id="meeting-start"
+              class="mt-1 block w-28 rounded-md border border-slate-300 px-2 py-2 text-sm tabular-nums"
+              (change)="onStart($event)"
+            >
+              @for (t of startChoices(); track t) {
+                <option [value]="t" [selected]="t === startTime()">{{ t }}</option>
+              }
+            </select>
+          </div>
+          <div>
+            <label
+              for="meeting-end"
+              class="block text-sm font-medium text-slate-700"
+              i18n="@@meetingBooking.end"
+              >To</label
+            >
+            <select
+              id="meeting-end"
+              class="mt-1 block w-28 rounded-md border border-slate-300 px-2 py-2 text-sm tabular-nums"
+              (change)="onEnd($event)"
+            >
+              @for (t of endChoices(); track t) {
+                <option [value]="t" [selected]="t === endTime()">{{ t }}</option>
+              }
+            </select>
+          </div>
+        </div>
+      }
+
+      <div>
+        <div class="flex items-baseline justify-between gap-2">
+          <label
+            for="meeting-attendees"
+            class="block text-sm font-medium text-slate-700"
+            i18n="@@meetingBooking.attendees"
+            >Attendees</label
+          >
+          <span
+            class="text-xs tabular-nums"
+            [class.text-red-600]="overCapacity()"
+            [class.font-medium]="overCapacity()"
+            [class.text-slate-500]="!overCapacity()"
+            data-testid="meeting-seats"
+          >
+            @if (capacity(); as seats) {
+              <ng-container i18n="@@meetingBooking.seats"
+                >{{ people() }} of {{ seats }} seats, you included</ng-container
+              >
+            } @else if (!roomError()) {
+              <ng-container i18n="@@meetingBooking.seatsLoading">Checking the seats…</ng-container>
+            }
+          </span>
+        </div>
+        <div class="mt-1">
+          <app-attendee-picker
+            inputId="meeting-attendees"
+            [selected]="attendees()"
+            [excludeIds]="excludeIds()"
+            [disabled]="saving()"
+            (added)="addAttendee($event)"
+            (removed)="removeAttendee($event)"
+          />
+        </div>
+        @if (overCapacity()) {
+          <p class="mt-1 text-xs text-red-600" role="alert" i18n="@@meetingBooking.overCapacity">
+            {{ roomName() }} seats {{ capacity() }}. Invite fewer people or pick a bigger room.
+          </p>
+        }
+        @if (roomError(); as message) {
+          <p class="mt-1 text-xs text-red-600" role="alert">{{ message }}</p>
+        }
+      </div>
+
+      <div>
+        <label
+          for="meeting-description"
+          class="block text-sm font-medium text-slate-700"
+          i18n="@@meetingBooking.description"
+          >Description <span class="font-normal text-slate-500">(optional)</span></label
+        >
+        <textarea
+          id="meeting-description"
+          rows="3"
+          class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+          [class.border-red-400]="descriptionTooLong()"
+          [attr.aria-invalid]="descriptionTooLong()"
+          aria-describedby="meeting-description-hint"
+          [value]="description()"
+          (input)="onDescription($event)"
+        ></textarea>
+        <p
+          id="meeting-description-hint"
+          class="mt-1 flex justify-between gap-2 text-xs"
+          [class.text-red-600]="descriptionTooLong()"
+          [class.text-slate-500]="!descriptionTooLong()"
+        >
+          <span [attr.role]="descriptionTooLong() ? 'alert' : null">
+            @if (descriptionTooLong()) {
+              <ng-container i18n="@@meetingBooking.descriptionTooLong"
+                >Keep the description to {{ descriptionMax }} characters.</ng-container
+              >
+            }
+          </span>
+          <span class="tabular-nums">{{ description().length }}/{{ descriptionMax }}</span>
+        </p>
+      </div>
+
+      @if (error(); as message) {
+        <p class="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+          {{ message }}
+        </p>
+      }
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button
+          type="button"
+          class="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+          (click)="closed.emit()"
+          i18n="@@meetingBooking.cancel"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          class="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+          [disabled]="!canSubmit()"
+          i18n="@@meetingBooking.book"
+        >
+          Book room
+        </button>
+      </div>
+    </form>
+  }
+</dialog>

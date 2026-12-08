@@ -88,5 +88,19 @@ public final class TestUsers {
     public static final UUID DESK_USER_B_ID = UUID.fromString("d4d4d4d4-0000-0000-0000-000000000003");
     public static final String DESK_USER_B_EMAIL = "desk-b@test.local";
 
+    // datasets/meeting-room-booking-users.yml
+    public static final UUID MEETING_ADMIN_ID = UUID.fromString("e5e5e5e5-0000-0000-0000-000000000001");
+    public static final String MEETING_ADMIN_EMAIL = "meeting-admin@test.local";
+    public static final UUID MEETING_ORGANISER_ID = UUID.fromString("e5e5e5e5-0000-0000-0000-000000000002");
+    public static final String MEETING_ORGANISER_EMAIL = "meeting-organiser@test.local";
+    public static final UUID MEETING_BOB_ID = UUID.fromString("e5e5e5e5-0000-0000-0000-000000000003");
+    public static final String MEETING_BOB_EMAIL = "meeting-bob@test.local";
+    public static final UUID MEETING_ANA_ID = UUID.fromString("e5e5e5e5-0000-0000-0000-000000000004");
+    public static final UUID MEETING_INACTIVE_ID = UUID.fromString("e5e5e5e5-0000-0000-0000-000000000005");
+
+    // datasets/user-search-users.yml
+    public static final String SEARCH_EMPLOYEE_EMAIL = "search-employee@test.local";
+    public static final UUID SEARCH_ANDREI_ID = UUID.fromString("e6e6e6e6-0000-0000-0000-000000000003");
+
     private TestUsers() {}
 }

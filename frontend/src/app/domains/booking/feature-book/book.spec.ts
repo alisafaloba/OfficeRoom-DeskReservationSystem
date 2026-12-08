@@ -256,12 +256,127 @@ describe('Book', () => {
       expect(el().textContent).toContain('Times in Europe/Bucharest');
     });
 
-    it('offers Book only for places free in the picked time, never for meeting rooms', () => {
+    it('offers Book only for places free in the picked time, meeting rooms included', () => {
       expect(bookButton('Desk 1')!.disabled).toBe(false);
       expect(bookButton('Desk 2')!.disabled).toBe(true);
       expect(bookButton('Desk 3')!.disabled).toBe(true);
       expect(bookButton('Kitchen')).toBeNull();
-      expect(bookButton('Boardroom')).toBeNull();
+      expect(bookButton('Boardroom')!.disabled).toBe(false);
+    });
+
+    describe('a meeting room', () => {
+      const dialog = () => el().querySelector<HTMLDialogElement>('dialog')!;
+      const type = (selector: string, value: string) => {
+        const field = dialog().querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!;
+        field.value = value;
+        field.dispatchEvent(new Event('input'));
+      };
+
+      /** Opens the meeting dialog for the Boardroom (6 seats) on MONDAY. */
+      async function openBoardroom(capacity = 6): Promise<void> {
+        await pickUpcomingMonday();
+        bookButton('Boardroom')!.click();
+        fixture.detectChanges();
+        http
+          .expectOne('/api/v1/floors/f1/resources/r5')
+          .flush({ ...deskDetails, id: 'r5', name: 'Boardroom', type: 'MEETING_ROOM', capacity });
+        await settle();
+      }
+
+      /** Types in the attendee field and answers the colleague search. */
+      async function invite(query: string, colleague: object): Promise<void> {
+        type('#meeting-attendees', query);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        http
+          .expectOne((r) => r.url === '/api/v1/users/search' && r.params.get('q') === query)
+          .flush([colleague]);
+        await settle();
+        dialog().querySelector<HTMLElement>('[role="option"]')!.click();
+        fixture.detectChanges();
+      }
+
+      it("opens the meeting dialog instead of the desk dialog, with the room's seats", async () => {
+        await openBoardroom();
+
+        expect(dialog().textContent).toContain('Book Boardroom');
+        expect(dialog().querySelector('#meeting-title')).not.toBeNull();
+        expect(dialog().querySelector('[data-testid="meeting-seats"]')!.textContent).toContain(
+          '1 of 6 seats',
+        );
+      });
+
+      it('books a meeting with attendees, shows who is invited and reloads the map', async () => {
+        await openBoardroom();
+        type('#meeting-title', ' Sprint planning ');
+        type('#meeting-description', 'Bring estimates');
+        await invite('ana', { id: 'u2', firstName: 'Ana', lastName: 'Pop', email: 'ana@x.ro' });
+        expect(dialog().querySelector('[data-testid="meeting-seats"]')!.textContent).toContain(
+          '2 of 6 seats',
+        );
+
+        dialog().querySelector('form')!.dispatchEvent(new Event('submit'));
+        const post = http.expectOne('/api/v1/bookings/meeting-room');
+        expect(post.request.body).toEqual({
+          resourceId: 'r5',
+          date: MONDAY,
+          startTime: '08:00',
+          endTime: '09:00',
+          title: 'Sprint planning',
+          description: 'Bring estimates',
+          attendeeIds: ['u2'],
+        });
+        post.flush({
+          booking: { id: 'm1', title: 'Sprint planning' },
+          timeZone: 'Europe/Bucharest',
+          date: MONDAY,
+          startTime: '08:00:00',
+          endTime: '09:00:00',
+          attendees: [{ id: 'u2', firstName: 'Ana', lastName: 'Pop', email: 'ana@x.ro' }],
+          role: 'ORGANISER',
+        });
+        await tick();
+        flushAvailability();
+        await settle();
+
+        expect(dialog().textContent).toContain('Your meeting is booked.');
+        expect(
+          dialog().querySelector('[data-testid="meeting-confirmed-attendees"]')!.textContent,
+        ).toContain('Ana Pop');
+
+        dialog().querySelector<HTMLButtonElement>('button')!.click();
+        fixture.detectChanges();
+        expect(el().querySelector('dialog')).toBeNull();
+      });
+
+      it('says when the room was taken meanwhile, and reloads the places', async () => {
+        await openBoardroom();
+        type('#meeting-title', 'Retro');
+
+        dialog().querySelector('form')!.dispatchEvent(new Event('submit'));
+        http
+          .expectOne('/api/v1/bookings/meeting-room')
+          .flush({ code: 'BOOKING_CONFLICT' }, { status: 409, statusText: 'Conflict' });
+        await tick();
+        availabilityRequests().forEach((r) => r.flush(withStatus('r5', 'BOOKED')));
+        await settle();
+
+        expect(dialog().querySelector('[role="alert"]')?.textContent).toContain(
+          'This room is already booked for that time.',
+        );
+        expect(row('Boardroom').textContent).toContain('Booked');
+      });
+
+      it('never sends a meeting that does not fit the room', async () => {
+        await openBoardroom(1);
+        type('#meeting-title', 'Pairing');
+        await invite('ion', { id: 'u3', firstName: 'Ion', lastName: 'Rus', email: 'ion@x.ro' });
+
+        expect(dialog().textContent).toContain('Boardroom seats 1.');
+        const submit = dialog().querySelector<HTMLButtonElement>('button[type="submit"]')!;
+        expect(submit.disabled).toBe(true);
+        dialog().querySelector('form')!.dispatchEvent(new Event('submit'));
+        http.expectNone('/api/v1/bookings/meeting-room');
+      });
     });
 
     it('books a place in the dialog, shows the confirmation and reloads the availability', async () => {
