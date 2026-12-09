@@ -24,7 +24,12 @@
           class="font-medium text-slate-600 hover:text-slate-900"
           i18n="@@nav.book"
         >Book</a>
-     
+        <a
+          routerLink="/search"
+          routerLinkActive="text-indigo-600"
+          class="font-medium text-slate-600 hover:text-slate-900"
+          i18n="@@nav.search"
+        >Search</a>
       }
       @if (auth.isAdmin()) {
         <a

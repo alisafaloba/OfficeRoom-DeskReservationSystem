@@ -23,6 +23,7 @@ export class PlaceList {
   /** The booking settings are loaded, so the booking dialog can open. */
   readonly bookingReady = input(false);
   readonly busy = input(false);
+  readonly selectedId = input<string | null>(null);
 
   readonly book = output<ResourceAvailability>();
 

@@ -11,6 +11,7 @@ import { Home } from '@app/home/feature-home/home';
 import { Profile } from '@app/profile/feature-profile/profile';
 import { TwoFactorSettings } from '@app/profile/feature-two-factor/two-factor-settings';
 import { Book } from '@app/booking/feature-book/book';
+import { Search } from '@app/booking/feature-search/search';
 import { FloorPlanEditor } from '@app/spaces/feature-floor-plan/floor-plan-editor';
 import { NotificationStore } from '@app/shared/notification/data/notification-store';
 import { routes } from './app.routes';
@@ -75,6 +76,24 @@ describe('app routes', () => {
     http.expectOne('/api/v1/buildings').flush([]);
 
     expect(currentUrl()).toBe('/book');
+  });
+
+  it('opens Search for an employee', async () => {
+    await signInAs('USER');
+    const harness = await RouterTestingHarness.create();
+
+    await harness.navigateByUrl('/search', Search);
+    http.expectOne('/api/v1/buildings').flush([]);
+    http.expectOne('/api/v1/equipment').flush([]);
+    http
+      .expectOne('/api/v1/bookings/desk/settings')
+      .flush({ halfDaySplit: '13:00:00', maxDaysAhead: 90, stepMinutes: 15 });
+    await new Promise((resolve) => setTimeout(resolve));
+    http
+      .expectOne((r) => r.method === 'GET' && r.url === '/api/v1/resources/search')
+      .flush({ content: [], page: { size: 20, number: 0, totalElements: 0, totalPages: 0 } });
+
+    expect(currentUrl()).toBe('/search');
   });
 
   it('opens the floor plan editor for an admin', async () => {
