@@ -1,6 +1,7 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpTestingController } from '@angular/common/http/testing';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { provideTestBackend } from '@app-testing/test-backend';
 import { FloorAvailability, ResourceAvailability } from '@app/booking/models/floor-availability';
 import { addDays, todayIn, weekdayOf } from '@app/booking/util/desk-slots';
@@ -578,6 +579,74 @@ describe('Book', () => {
 
       expect(panel()).toBeNull();
       expect(place('r1')).not.toBeNull();
+    });
+  });
+
+  describe('deep-link from Search ("Show on map")', () => {
+    it('opens the requested building, floor, date, time range and highlights the resource', async () => {
+      TestBed.resetTestingModule();
+      const deepUser = signal<User | null>({
+        id: 'u1',
+        email: 'u@example.com',
+        role: 'USER',
+        twoFactorEnabled: false,
+        createdAt: '2026-11-01T00:00:00Z',
+        preferences: { defaultBuildingId: 'b1', defaultFloorId: 'f0' },
+      });
+      TestBed.configureTestingModule({
+        providers: [
+          ...provideTestBackend(),
+          { provide: AuthStore, useValue: { user: deepUser.asReadonly() } },
+          {
+            provide: ActivatedRoute,
+            useValue: {
+              snapshot: {
+                queryParamMap: convertToParamMap({
+                  buildingId: 'b2',
+                  floorId: 'f1',
+                  resourceId: 'r1',
+                  date: MONDAY,
+                  start: '10:00',
+                  end: '12:00',
+                }),
+              },
+            },
+          },
+        ],
+      });
+      http = TestBed.inject(HttpTestingController);
+      fixture = TestBed.createComponent(Book);
+      fixture.detectChanges();
+
+      http.expectOne('/api/v1/bookings/desk/settings').flush({
+        halfDaySplit: '13:00:00',
+        maxDaysAhead: 90,
+        stepMinutes: 15,
+      });
+      http.expectOne('/api/v1/buildings').flush([building('b1', 'Main'), building('b2', 'Annex')]);
+      await tick();
+      http.expectOne('/api/v1/buildings/b2/floors').flush([
+        { id: 'f0', buildingId: 'b2', name: 'Ground', number: 0, sortOrder: 0, createdAt: '' },
+        { id: 'f1', buildingId: 'b2', name: 'First', number: 1, sortOrder: 1, createdAt: '' },
+      ]);
+      await tick();
+      http.expectOne('/api/v1/floors/f1/plan').flush(savedPlan('f1'));
+      flushAvailability('f1');
+      await settle();
+      http
+        .expectOne('/api/v1/floors/f1/background')
+        .flush({ code: 'FLOOR_BACKGROUND_NOT_FOUND' }, { status: 404, statusText: 'Not Found' });
+      http.expectOne('/api/v1/floors/f1/resources/r1').flush({ ...deskDetails, id: 'r1', name: 'Desk 1' });
+      flushAvailability('f1');
+      await settle();
+
+      expect(select('#book-building').value).toBe('b2');
+      expect(select('#book-floor').value).toBe('f1');
+      expect(el().querySelector<HTMLInputElement>('#book-date')!.value).toBe(MONDAY);
+      expect(el().querySelector<HTMLInputElement>('#book-start')!.value).toBe('10:00');
+      expect(el().querySelector<HTMLInputElement>('#book-end')!.value).toBe('12:00');
+      expect(el().querySelector('[data-selected]')).not.toBeNull();
+      expect(el().querySelector('[data-testid="place-details"]')?.textContent).toContain('Desk 1');
     });
   });
 });

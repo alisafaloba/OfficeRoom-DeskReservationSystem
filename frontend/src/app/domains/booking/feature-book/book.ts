@@ -10,7 +10,8 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { BookStore } from '@app/booking/data/book-store';
+import { ActivatedRoute } from '@angular/router';
+import { BookInitialSelection, BookStore } from '@app/booking/data/book-store';
 import { DeskBookingStore } from '@app/booking/data/desk-booking-store';
 import { MeetingBookingStore } from '@app/booking/data/meeting-booking-store';
 import { PlaceDetailsStore } from '@app/booking/data/place-details-store';
@@ -34,6 +35,9 @@ const DEFAULT_RANGE = { start: '09:00', end: '17:00' };
 
 /** Refused because the place changed meanwhile: the map is out of date. */
 const STALE_MAP_CODES = new Set(['BOOKING_CONFLICT', 'RESOURCE_UNAVAILABLE']);
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_RE = /^\d{2}:\d{2}$/;
 
 /**
  * Book (E4.T2, E4.T3): pick a building, a floor, a day and a time range, and see the floor's
@@ -71,7 +75,12 @@ export class Book implements OnInit {
   protected readonly auth = inject(AuthStore);
   protected readonly background = inject(FloorBackgroundStore);
   protected readonly details = inject(PlaceDetailsStore);
+  private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly clock = inject(NOW);
+
+  /** Resource to highlight once its floor finishes loading from a deep link (e.g. "Show on map"). */
+  private pendingHighlight: { readonly floorId: string | null; readonly resourceId: string } | null =
+    null;
 
   /** The place tapped on the map. */
   protected readonly selectedId = signal<string | null>(null);
@@ -113,11 +122,19 @@ export class Book implements OnInit {
   private readonly panel = viewChild('panel', { read: ElementRef });
 
   constructor() {
-    // Another floor: its own background image, and nothing picked on it yet.
+    // Another floor: its own background image, and nothing picked on it yet (unless deep-linked).
     effect(() => {
       const floorId = this.store.floorId();
       untracked(() => {
-        this.selectedId.set(null);
+        if (floorId && this.pendingHighlight) {
+          const highlight = this.pendingHighlight;
+          this.pendingHighlight = null;
+          this.selectedId.set(
+            !highlight.floorId || highlight.floorId === floorId ? highlight.resourceId : null,
+          );
+        } else {
+          this.selectedId.set(null);
+        }
         if (floorId) void this.background.load(floorId);
       });
     });
@@ -145,8 +162,36 @@ export class Book implements OnInit {
   }
 
   ngOnInit(): void {
-    void this.store.load();
+    const initial = this.readDeepLink();
+    void this.store.load(initial);
     void this.booking.loadSettings();
+  }
+
+  private readDeepLink(): BookInitialSelection | undefined {
+    const params = this.route?.snapshot.queryParamMap;
+    if (!params) return undefined;
+    const buildingId = params.get('buildingId');
+    const floorId = params.get('floorId');
+    const resourceId = params.get('resourceId');
+    const rawDate = params.get('date');
+    const date = rawDate && DATE_RE.test(rawDate) ? rawDate : null;
+    const rawStart = params.get('start');
+    const rawEnd = params.get('end');
+    const range: LocalSlot | null =
+      rawStart && rawEnd && TIME_RE.test(rawStart) && TIME_RE.test(rawEnd) && rawStart < rawEnd
+        ? { start: rawStart, end: rawEnd }
+        : null;
+
+    if (range) {
+      this.custom.set(true);
+      this.start.set(range.start);
+      this.end.set(range.end);
+    }
+    if (resourceId) {
+      this.pendingHighlight = { floorId, resourceId };
+    }
+    if (!buildingId && !floorId && !date && !range) return undefined;
+    return { buildingId, floorId, date, range };
   }
 
   protected onBuilding(event: Event): void {

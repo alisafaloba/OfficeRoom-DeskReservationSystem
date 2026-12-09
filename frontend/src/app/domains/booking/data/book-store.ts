@@ -12,6 +12,13 @@ import { Floor } from '@app/spaces/models/floor';
 import { FloorPlanDocument } from '@app/spaces/models/floor-plan';
 import { FloorAvailabilityClient } from './floor-availability-client';
 
+export interface BookInitialSelection {
+  readonly buildingId?: string | null;
+  readonly floorId?: string | null;
+  readonly date?: string | null;
+  readonly range?: LocalSlot | null;
+}
+
 /**
  * State of the Book page (E4.T2): the picked building, floor, day and time range, the floor's
  * saved plan and what is free on it in that range (E4.T1). Provided by the page, so each visit
@@ -68,16 +75,29 @@ export class BookStore {
   readonly hasPlan = computed(() => (this._plan()?.elements.length ?? 0) > 0);
   readonly planLoaded = computed(() => this._plan() !== null);
 
-  /** Opens the user's default building and floor (profile preferences), else the first ones. */
-  async load(): Promise<void> {
+  /**
+   * Opens the requested building/floor/day/range when deep-linked (e.g. from Search), otherwise
+   * the user's default building and floor (profile preferences), else the first ones.
+   */
+  async load(initial?: BookInitialSelection): Promise<void> {
+    if (initial?.date) this._date.set(initial.date);
+    if (initial?.range && initial.range.start < initial.range.end) {
+      this._range.set(initial.range);
+    }
     const run = ++this.selectionRun;
     await this.track(run, async () => {
       const buildings = await firstValueFrom(this.buildingsClient.list());
       if (run !== this.selectionRun) return;
       this._buildings.set(buildings);
+      const requested = initial?.buildingId
+        ? buildings.find((b) => b.id === initial.buildingId)
+        : undefined;
       const preferred = this.preferences()?.defaultBuildingId;
-      const building = buildings.find((b) => b.id === preferred) ?? buildings[0];
-      if (building) await this.openBuilding(building, run);
+      const building = requested ?? buildings.find((b) => b.id === preferred) ?? buildings[0];
+      if (building) {
+        const requestedFloor = requested ? initial?.floorId : null;
+        await this.openBuilding(building, run, requestedFloor);
+      }
     });
   }
 
@@ -119,7 +139,11 @@ export class BookStore {
   }
 
   /** Keeps the day and time range the user picked; the first building opens on its today. */
-  private async openBuilding(building: Building, run: number): Promise<void> {
+  private async openBuilding(
+    building: Building,
+    run: number,
+    requestedFloorId?: string | null,
+  ): Promise<void> {
     this._building.set(building);
     this._date.update((date) => date ?? todayIn(building.timeZone));
     this._floors.set([]);
@@ -133,8 +157,11 @@ export class BookStore {
     const floors = await firstValueFrom(this.floorsClient.list(building.id));
     if (run !== this.selectionRun) return;
     this._floors.set(floors);
+    const requested = requestedFloorId
+      ? floors.find((f) => f.id === requestedFloorId)
+      : undefined;
     const preferred = this.preferences()?.defaultFloorId;
-    this._floorId.set((floors.find((f) => f.id === preferred) ?? floors[0])?.id ?? null);
+    this._floorId.set((requested ?? floors.find((f) => f.id === preferred) ?? floors[0])?.id ?? null);
     await this.loadFloor();
   }
 

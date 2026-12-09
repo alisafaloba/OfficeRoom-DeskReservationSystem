@@ -190,6 +190,7 @@
                 [timeZone]="b.timeZone"
                 [bookingReady]="!!booking.settings()"
                 [busy]="store.loading()"
+                [selectedId]="selectedId()"
                 (book)="open($event)"
               />
             </div>
@@ -209,6 +210,7 @@
             [timeZone]="b.timeZone"
             [bookingReady]="!!booking.settings()"
             [busy]="store.loading()"
+            [selectedId]="selectedId()"
             (book)="open($event)"
           />
         }

@@ -24,6 +24,11 @@ export const routes: Routes = [
     loadChildren: () => import('@app/booking/booking.routes').then((m) => m.bookingRoutes),
   },
   {
+    path: 'search',
+    canActivate: [authGuard],
+    loadChildren: () => import('@app/booking/search.routes').then((m) => m.searchRoutes),
+  },
+  {
     // adminGuard also handles anonymous users, so it needs no authGuard next to it.
     path: 'admin',
     canActivate: [adminGuard],
