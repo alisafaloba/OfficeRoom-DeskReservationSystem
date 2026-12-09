@@ -12,16 +12,21 @@ import {
 } from '@angular/core';
 import { BookStore } from '@app/booking/data/book-store';
 import { DeskBookingStore } from '@app/booking/data/desk-booking-store';
+import { MeetingBookingStore } from '@app/booking/data/meeting-booking-store';
 import { PlaceDetailsStore } from '@app/booking/data/place-details-store';
 import { DeskBookingInput } from '@app/booking/models/desk-booking';
+import { MeetingBookingInput } from '@app/booking/models/meeting-booking';
 import { ResourceAvailability } from '@app/booking/models/floor-availability';
 import { AvailabilityLegend } from '@app/booking/ui/availability-legend/availability-legend';
 import { DeskBookingForm } from '@app/booking/ui/desk-booking-form/desk-booking-form';
 import { FloorMap } from '@app/booking/ui/floor-map/floor-map';
+import { MeetingBookingForm } from '@app/booking/ui/meeting-booking-form/meeting-booking-form';
 import { PlaceDetails } from '@app/booking/ui/place-details/place-details';
 import { PlaceList } from '@app/booking/ui/place-list/place-list';
 import { hoursOn, LocalSlot, zonedNow } from '@app/booking/util/desk-slots';
 import { NOW } from '@app/booking/util/now';
+import { isMeetingRoom } from '@app/booking/util/places';
+import { AuthStore } from '@app/shared/auth/data/auth-store';
 import { FloorBackgroundStore } from '@app/spaces/data/floor-background-store';
 
 /** Custom range offered when the day has no opening hours to start from. */
@@ -34,28 +39,46 @@ const STALE_MAP_CODES = new Set(['BOOKING_CONFLICT', 'RESOURCE_UNAVAILABLE']);
  * Book (E4.T2, E4.T3): pick a building, a floor, a day and a time range, and see the floor's
  * saved plan coloured by what is free in that range. Building and floor start on the user's
  * preferences, the day on today and the range on the whole day. Tapping a place opens its details
- * (capacity, equipment, notes, the day's bookings, the next free slot) and books it in the desk
- * booking dialog (E5.T3) for the picked time. After a booking, or when someone else was faster,
+ * (capacity, equipment, notes, the day's bookings, the next free slot) and books it for the picked
+ * time: a meeting room in the meeting dialog (E5.T4), any other place in the desk booking dialog
+ * (E5.T3). After a booking, or when someone else was faster,
  * the map is reloaded. A floor without a plan lists its places.
  */
 @Component({
   selector: 'app-book',
-  imports: [AvailabilityLegend, DeskBookingForm, FloorMap, PlaceDetails, PlaceList],
-  providers: [BookStore, DeskBookingStore, FloorBackgroundStore, PlaceDetailsStore],
+  imports: [
+    AvailabilityLegend,
+    DeskBookingForm,
+    FloorMap,
+    MeetingBookingForm,
+    PlaceDetails,
+    PlaceList,
+  ],
+  providers: [
+    BookStore,
+    DeskBookingStore,
+    FloorBackgroundStore,
+    MeetingBookingStore,
+    PlaceDetailsStore,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './book.html',
 })
 export class Book implements OnInit {
   protected readonly store = inject(BookStore);
   protected readonly booking = inject(DeskBookingStore);
+  protected readonly meeting = inject(MeetingBookingStore);
+  protected readonly auth = inject(AuthStore);
   protected readonly background = inject(FloorBackgroundStore);
   protected readonly details = inject(PlaceDetailsStore);
   private readonly clock = inject(NOW);
 
   /** The place tapped on the map. */
   protected readonly selectedId = signal<string | null>(null);
-  /** The place whose booking dialog is open. */
+  /** The place whose desk booking dialog is open. */
   protected readonly bookingFor = signal<ResourceAvailability | null>(null);
+  /** The meeting room whose meeting dialog is open. */
+  protected readonly meetingFor = signal<ResourceAvailability | null>(null);
   /** "Whole day" is unticked: the map shows the range below. */
   protected readonly custom = signal(false);
   /** The custom range as typed, kept while it is invalid so the user can fix it. */
@@ -172,6 +195,13 @@ export class Book implements OnInit {
   }
 
   protected open(place: ResourceAvailability): void {
+    if (isMeetingRoom(place)) {
+      const floorId = this.store.floorId();
+      if (!floorId) return;
+      this.meetingFor.set(place);
+      void this.meeting.open(floorId, place.resourceId);
+      return;
+    }
     this.booking.reset();
     this.bookingFor.set(place);
   }
@@ -190,9 +220,24 @@ export class Book implements OnInit {
     }
   }
 
+  /** Booked: as for a desk, the panel closes and the map reloads; a stale map reloads too. */
+  protected async bookMeeting(input: MeetingBookingInput): Promise<void> {
+    if (await this.meeting.book(input)) {
+      this.selectedId.set(null);
+      await this.store.refresh();
+    } else if (STALE_MAP_CODES.has(this.meeting.errorCode() ?? '')) {
+      await Promise.all([this.store.refresh(), this.reloadDetails()]);
+    }
+  }
+
   protected close(): void {
     this.bookingFor.set(null);
     this.booking.reset();
+  }
+
+  protected closeMeeting(): void {
+    this.meetingFor.set(null);
+    this.meeting.close();
   }
 
   protected reloadDetails(): Promise<void> {

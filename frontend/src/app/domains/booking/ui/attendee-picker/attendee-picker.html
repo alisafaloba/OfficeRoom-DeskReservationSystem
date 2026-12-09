@@ -1,0 +1,97 @@
+@if (selected().length > 0) {
+  <ul
+    class="mb-2 flex flex-wrap gap-1.5"
+    data-testid="attendee-chips"
+    i18n-aria-label="@@attendeePicker.invited"
+    aria-label="Invited"
+  >
+    @for (c of selected(); track c.id) {
+      <li
+        class="flex items-center gap-1 rounded-full bg-indigo-50 py-0.5 pr-1 pl-2.5 text-sm text-indigo-900 ring-1 ring-indigo-200"
+        [attr.data-attendee]="c.email"
+      >
+        <span class="max-w-48 truncate" [title]="c.email">{{ name(c) }}</span>
+        <button
+          type="button"
+          class="flex size-6 items-center justify-center rounded-full text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+          [disabled]="disabled()"
+          (click)="remove(c)"
+          [attr.aria-label]="removeLabel(c)"
+        >
+          <span aria-hidden="true">×</span>
+        </button>
+      </li>
+    }
+  </ul>
+}
+
+<div class="relative">
+  <input
+    #field
+    type="text"
+    autocomplete="off"
+    role="combobox"
+    aria-autocomplete="list"
+    class="block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200 disabled:bg-slate-50"
+    [id]="inputId()"
+    [value]="query()"
+    [disabled]="disabled()"
+    [attr.aria-expanded]="open()"
+    [attr.aria-controls]="listId()"
+    [attr.aria-activedescendant]="activeId()"
+    i18n-placeholder="@@attendeePicker.placeholder"
+    placeholder="Type a name or an e-mail"
+    (input)="onInput($event)"
+    (keydown)="onKeydown($event)"
+    (focus)="onFocus()"
+    (blur)="onBlur()"
+  />
+
+  @if (open()) {
+    <div
+      class="absolute z-10 mt-1 w-full overflow-hidden rounded-md border border-slate-200 bg-white shadow-lg"
+    >
+      <ul
+        role="listbox"
+        class="max-h-56 overflow-y-auto py-1"
+        [id]="listId()"
+        i18n-aria-label="@@attendeePicker.suggestions"
+        aria-label="Colleagues"
+      >
+        @for (c of suggestions(); track c.id; let i = $index) {
+          <li
+            role="option"
+            class="cursor-pointer px-3 py-2 text-sm"
+            [class.bg-indigo-50]="i === activeIndex()"
+            [id]="optionId(i)"
+            [attr.aria-selected]="i === activeIndex()"
+            [attr.data-suggestion]="c.email"
+            tabindex="-1"
+            (mousedown)="$event.preventDefault()"
+            (mouseenter)="activeIndex.set(i)"
+            (click)="choose(c)"
+            (keydown.enter)="choose(c)"
+          >
+            <span class="font-medium text-slate-900">{{ name(c) }}</span>
+            @if (name(c) !== c.email) {
+              <span class="ml-1 text-slate-500">{{ c.email }}</span>
+            }
+          </li>
+        }
+      </ul>
+      @if (searching()) {
+        <p class="px-3 py-2 text-sm text-slate-500" role="status" i18n="@@attendeePicker.searching">
+          Searching…
+        </p>
+      } @else if (failed()) {
+        <p class="px-3 py-2 text-sm text-red-700" role="alert" i18n="@@attendeePicker.failed">
+          Colleagues could not be searched. Please try again.
+        </p>
+      } @else if (suggestions().length === 0) {
+        <p class="px-3 py-2 text-sm text-slate-500" role="status" i18n="@@attendeePicker.none">
+          No colleague matches “{{ query().trim() }}”.
+        </p>
+      }
+    </div>
+  }
+</div>

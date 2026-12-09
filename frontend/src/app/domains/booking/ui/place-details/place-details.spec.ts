@@ -167,10 +167,15 @@ describe('PlaceDetails', () => {
     expect(byTestId('next-free')).toBeNull();
   });
 
-  it('shows a meeting room without Book for now, and a break room without any status', () => {
-    create({ place: place({ type: 'MEETING_ROOM' }) });
+  it('offers to book a free meeting room, and shows a break room without any status', () => {
+    create({ place: place({ type: 'MEETING_ROOM', name: 'Sala Napoca' }) });
+    expect(bookButton()!.disabled).toBe(false);
+    expect(bookButton()!.textContent).toContain('Book this room');
+    bookButton()!.click();
+    expect(booked).toBe(1);
+
+    create({ place: place({ type: 'MEETING_ROOM', status: 'BOOKED' }) });
     expect(bookButton()!.disabled).toBe(true);
-    expect(el().textContent).toContain('Booking meeting rooms from the map is coming soon.');
 
     create({ place: place({ type: 'BREAK_ROOM', bookable: false }) });
     expect(bookButton()).toBeNull();

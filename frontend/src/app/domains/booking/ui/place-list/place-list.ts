@@ -3,7 +3,7 @@ import { ResourceAvailability } from '@app/booking/models/floor-availability';
 import { statusLabel } from '@app/booking/ui/availability-look';
 import { StatusIcon } from '@app/booking/ui/status-icon/status-icon';
 import { localTimeIn } from '@app/booking/util/desk-slots';
-import { bookableAsDesk, canBookAsDesk, placeTypeLabel } from '@app/booking/util/places';
+import { canBook, placeTypeLabel } from '@app/booking/util/places';
 
 /**
  * A floor's places as a list: their status in the picked range, their bookings and a Book
@@ -28,8 +28,7 @@ export class PlaceList {
 
   protected readonly statusLabel = statusLabel;
   protected readonly typeLabel = placeTypeLabel;
-  protected readonly bookableAsDesk = bookableAsDesk;
-  protected readonly canBook = canBookAsDesk;
+  protected readonly canBook = canBook;
 
   protected time(instant: string): string {
     return localTimeIn(instant, this.timeZone());

@@ -1,0 +1,75 @@
+# Fixtures for UserSearchIT only — datasets are per test class, never shared.
+users:
+  - id: "e6e6e6e6-0000-0000-0000-000000000001"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    email: "search-admin@test.local"
+    password_hash: "{bcrypt}$2a$12$RqpeCctM6x7ZBU9SxVudXuZStsxnpn0HcMunp15havBQ2xti37RzS"
+    role: "ADMIN"
+    two_factor_enabled: false
+    failed_login_attempts: 0
+    active: true
+    first_name: "Sorin"
+    last_name: "Admin"
+  - id: "e6e6e6e6-0000-0000-0000-000000000002"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    email: "search-employee@test.local"
+    password_hash: "{bcrypt}$2a$12$RqpeCctM6x7ZBU9SxVudXuZStsxnpn0HcMunp15havBQ2xti37RzS"
+    role: "USER"
+    two_factor_enabled: false
+    failed_login_attempts: 0
+    active: true
+    first_name: "Elena"
+    last_name: "Popescu"
+  - id: "e6e6e6e6-0000-0000-0000-000000000003"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    email: "andrei.pop@test.local"
+    password_hash: "{bcrypt}$2a$12$RqpeCctM6x7ZBU9SxVudXuZStsxnpn0HcMunp15havBQ2xti37RzS"
+    role: "USER"
+    two_factor_enabled: false
+    failed_login_attempts: 0
+    active: true
+    first_name: "Andrei"
+    last_name: "Pop"
+  - id: "e6e6e6e6-0000-0000-0000-000000000004"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    email: "maria.popa@test.local"
+    password_hash: "{bcrypt}$2a$12$RqpeCctM6x7ZBU9SxVudXuZStsxnpn0HcMunp15havBQ2xti37RzS"
+    role: "USER"
+    two_factor_enabled: false
+    failed_login_attempts: 0
+    active: true
+    first_name: "Maria"
+    last_name: "Popa"
+  - id: "e6e6e6e6-0000-0000-0000-000000000005"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    email: "ion.pop@test.local"
+    password_hash: "{bcrypt}$2a$12$RqpeCctM6x7ZBU9SxVudXuZStsxnpn0HcMunp15havBQ2xti37RzS"
+    role: "USER"
+    two_factor_enabled: false
+    failed_login_attempts: 0
+    active: false
+    first_name: "Ion"
+    last_name: "Pop"
+  - id: "e6e6e6e6-0000-0000-0000-000000000006"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    email: "x_100%@test.local"
+    password_hash: "{bcrypt}$2a$12$RqpeCctM6x7ZBU9SxVudXuZStsxnpn0HcMunp15havBQ2xti37RzS"
+    role: "USER"
+    two_factor_enabled: false
+    failed_login_attempts: 0
+    active: true
+    first_name: "Literal"
+    last_name: "Wildcards"
+refresh_tokens: []

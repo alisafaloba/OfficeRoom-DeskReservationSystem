@@ -1,16 +1,16 @@
 import { ResourceAvailability } from '@app/booking/models/floor-availability';
 
-/** Desks, phone booths and parking spots go through the desk booking flow; meeting rooms have their own. */
-export const bookableAsDesk = (place: ResourceAvailability): boolean =>
-  place.bookable && place.type !== 'MEETING_ROOM';
-
 /**
  * Book is offered only for a place free in the picked time (E4.T3). A place booked for part of
  * the day becomes bookable by picking a time around its bookings (the details panel offers the
- * next free slot).
+ * next free slot). Meeting rooms open the meeting booking dialog (E5.T4); desks, phone booths and
+ * parking spots the desk booking dialog (E5.T3).
  */
-export const canBookAsDesk = (place: ResourceAvailability): boolean =>
-  bookableAsDesk(place) && place.status === 'FREE';
+export const canBook = (place: ResourceAvailability): boolean =>
+  place.bookable && place.status === 'FREE';
+
+export const isMeetingRoom = (place: ResourceAvailability): boolean =>
+  place.type === 'MEETING_ROOM';
 
 export function placeTypeLabel(type: ResourceAvailability['type']): string {
   switch (type) {

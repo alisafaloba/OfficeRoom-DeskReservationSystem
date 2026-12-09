@@ -115,6 +115,23 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
             @Param("userId") UUID userId, @Param("from") Instant from, @Param("to") Instant to);
 
     /**
+     * Other people's meetings the user is invited to that overlap {@code [from, to)}, in any status,
+     * earliest first: the "Invited" half of "My bookings" (E5.T4, E5.T6). Bookings the user made
+     * themselves are not repeated here; {@link #findOverlappingForUser} has those.
+     */
+    @EntityGraph(attributePaths = "attendeeIds")
+    @Query("""
+            select b from Booking b
+            where :userId member of b.attendeeIds
+              and b.userId <> :userId
+              and b.endsAt > :from
+              and b.startsAt < :to
+            order by b.startsAt, b.endsAt
+            """)
+    List<Booking> findOverlappingForAttendee(
+            @Param("userId") UUID userId, @Param("from") Instant from, @Param("to") Instant to);
+
+    /**
      * Bookings of the floor's resources that hold their resource ({@link BookingStatus#OCCUPYING})
      * and overlap the half-open range {@code [from, to)}, earliest first. Any overlap counts,
      * however short; a booking that ends exactly at {@code from} or starts exactly at {@code to}

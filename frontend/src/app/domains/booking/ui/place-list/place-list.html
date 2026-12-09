@@ -35,7 +35,7 @@
             {{ statusLabel(r.status) }}
           </span>
         }
-        @if (bookableAsDesk(r)) {
+        @if (r.bookable) {
           <button
             type="button"
             class="min-h-9 rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"

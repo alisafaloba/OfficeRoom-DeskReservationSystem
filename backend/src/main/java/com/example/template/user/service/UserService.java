@@ -15,6 +15,7 @@ import com.example.template.user.dto.UpdateOwnProfileRequest;
 import com.example.template.user.dto.UpdateUserRequest;
 import com.example.template.user.dto.UserPreferences;
 import com.example.template.user.dto.UserResponse;
+import com.example.template.user.dto.UserSummary;
 import com.example.template.user.event.UserAccessChangedEvent;
 import com.example.template.user.event.UserCreatedEvent;
 import com.example.template.user.event.UserDeletedEvent;
@@ -23,12 +24,15 @@ import com.example.template.user.model.User;
 import com.example.template.user.repository.UserRepository;
 import com.example.template.user.repository.UserSpecifications;
 import java.util.HashMap;
+import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
-import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PagedModel;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -86,6 +90,28 @@ public class UserService {
                 .findById(principal.userId())
                 .map(userMapper::toResponse)
                 .orElseThrow(() -> new ApiException(ErrorCode.USER_NOT_FOUND));
+    }
+
+    /** Shortest query the colleague search answers; shorter ones would list half the company. */
+    public static final int SEARCH_MIN_LENGTH = 2;
+    public static final int SEARCH_DEFAULT_LIMIT = 10;
+    public static final int SEARCH_MAX_LIMIT = 20;
+
+    /**
+     * Active colleagues whose name or e-mail contains {@code query} (case-insensitive), for the
+     * attendee picker (E5.T4). Open to every signed-in user, so it answers {@link UserSummary}
+     * only. A query shorter than {@value #SEARCH_MIN_LENGTH} characters answers nothing; the
+     * limit is clamped to 1..{@value #SEARCH_MAX_LIMIT}.
+     */
+    @Transactional(readOnly = true)
+    public List<UserSummary> search(@Nullable String query, @Nullable Integer limit) {
+        if (query == null || query.strip().length() < SEARCH_MIN_LENGTH) {
+            return List.of();
+        }
+        int size = Math.clamp(limit == null ? SEARCH_DEFAULT_LIMIT : limit, 1, SEARCH_MAX_LIMIT);
+        var spec = UserSpecifications.matching(query.strip(), null, true, null);
+        var page = PageRequest.of(0, size, Sort.by("lastName", "firstName", "email"));
+        return userRepository.findAll(spec, page).map(userMapper::toSummary).getContent();
     }
 
     @Transactional(readOnly = true)

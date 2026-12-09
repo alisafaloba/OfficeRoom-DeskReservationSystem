@@ -71,11 +71,6 @@
         }
       </div>
     }
-    @case ('MEETING_ROOM') {
-      <p class="mt-2 text-sm text-slate-600" i18n="@@placeDetails.roomLater">
-        Booking meeting rooms from the map is coming soon.
-      </p>
-    }
     @case ('NOT_BOOKABLE') {
       <p class="mt-2 text-sm text-slate-600" i18n="@@placeDetails.notBookable">
         This place is shown on the plan but is not booked.
@@ -230,9 +225,12 @@
       [disabled]="!canBook()"
       (click)="book.emit()"
       data-testid="details-book"
-      i18n="@@placeDetails.book"
     >
-      Book
+      @if (place().type === 'MEETING_ROOM') {
+        <ng-container i18n="@@placeDetails.bookRoom">Book this room</ng-container>
+      } @else {
+        <ng-container i18n="@@placeDetails.book">Book</ng-container>
+      }
     </button>
   }
 </section>

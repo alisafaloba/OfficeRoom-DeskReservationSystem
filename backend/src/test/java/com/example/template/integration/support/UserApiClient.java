@@ -80,6 +80,16 @@ public class UserApiClient {
         return exchange(HttpMethod.GET, "/api/v1/users?" + queryString, accessToken, null);
     }
 
+    /** {@code GET /api/v1/users/search?q=..}; {@code limit} is left out when null. */
+    public ResponseEntity<JsonNode> search(@Nullable String accessToken, String q, @Nullable Integer limit) {
+        String path = "/api/v1/users/search?q={q}" + (limit == null ? "" : "&limit=" + limit);
+        var headers = new HttpHeaders();
+        if (accessToken != null) {
+            headers.setBearerAuth(accessToken);
+        }
+        return restTemplate.exchange(path, HttpMethod.GET, new HttpEntity<>(headers), JsonNode.class, q);
+    }
+
     public ResponseEntity<JsonNode> delete(@Nullable String accessToken, String id) {
         return exchange(HttpMethod.DELETE, "/api/v1/users/" + id, accessToken, null);
     }

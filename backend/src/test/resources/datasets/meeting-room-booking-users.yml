@@ -1,0 +1,63 @@
+# Fixtures for MeetingRoomBookingControllerIT only — datasets are per test class, never shared.
+users:
+  - id: "e5e5e5e5-0000-0000-0000-000000000001"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    email: "meeting-admin@test.local"
+    password_hash: "{bcrypt}$2a$12$RqpeCctM6x7ZBU9SxVudXuZStsxnpn0HcMunp15havBQ2xti37RzS"
+    role: "ADMIN"
+    two_factor_enabled: false
+    failed_login_attempts: 0
+    active: true
+    first_name: "Mara"
+    last_name: "Admin"
+  - id: "e5e5e5e5-0000-0000-0000-000000000002"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    email: "meeting-organiser@test.local"
+    password_hash: "{bcrypt}$2a$12$RqpeCctM6x7ZBU9SxVudXuZStsxnpn0HcMunp15havBQ2xti37RzS"
+    role: "USER"
+    two_factor_enabled: false
+    failed_login_attempts: 0
+    active: true
+    first_name: "Olga"
+    last_name: "Organiser"
+  - id: "e5e5e5e5-0000-0000-0000-000000000003"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    email: "meeting-bob@test.local"
+    password_hash: "{bcrypt}$2a$12$RqpeCctM6x7ZBU9SxVudXuZStsxnpn0HcMunp15havBQ2xti37RzS"
+    role: "USER"
+    two_factor_enabled: false
+    failed_login_attempts: 0
+    active: true
+    first_name: "Bob"
+    last_name: "Brown"
+  - id: "e5e5e5e5-0000-0000-0000-000000000004"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    email: "meeting-ana@test.local"
+    password_hash: "{bcrypt}$2a$12$RqpeCctM6x7ZBU9SxVudXuZStsxnpn0HcMunp15havBQ2xti37RzS"
+    role: "USER"
+    two_factor_enabled: false
+    failed_login_attempts: 0
+    active: true
+    first_name: "Ana"
+    last_name: "Albu"
+  - id: "e5e5e5e5-0000-0000-0000-000000000005"
+    created_at: "2026-12-08 00:00:00"
+    updated_at: "2026-12-08 00:00:00"
+    version: 0
+    email: "meeting-gone@test.local"
+    password_hash: "{bcrypt}$2a$12$RqpeCctM6x7ZBU9SxVudXuZStsxnpn0HcMunp15havBQ2xti37RzS"
+    role: "USER"
+    two_factor_enabled: false
+    failed_login_attempts: 0
+    active: false
+    first_name: "Gabi"
+    last_name: "Gone"
+refresh_tokens: []

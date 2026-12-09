@@ -4,7 +4,7 @@ import { statusLabel } from '@app/booking/ui/availability-look';
 import { StatusIcon } from '@app/booking/ui/status-icon/status-icon';
 import { DayBooking, dayBookings, nextFreeSlot } from '@app/booking/util/day-schedule';
 import { LocalSlot, minutes } from '@app/booking/util/desk-slots';
-import { bookableAsDesk, placeTypeLabel } from '@app/booking/util/places';
+import { placeTypeLabel } from '@app/booking/util/places';
 import { Resource } from '@app/spaces/models/resource';
 
 /** A stretch of the timeline, as a share of the day shown. */
@@ -14,12 +14,13 @@ interface Segment {
 }
 
 /** What the panel says instead of offering Book. */
-type Reason = 'MEETING_ROOM' | 'NOT_BOOKABLE' | 'UNAVAILABLE' | 'BOOKED' | 'BOOKED_BY_ME' | null;
+type Reason = 'NOT_BOOKABLE' | 'UNAVAILABLE' | 'BOOKED' | 'BOOKED_BY_ME' | null;
 
 /**
  * The details of a place picked on the map (E4.T3): name, type, capacity, equipment, notes, its
  * status in the picked time and the whole day's bookings on a timeline. Book is offered only when
- * the place is free in the picked time; otherwise the panel says who booked it and when, and
+ * the place is free in the picked time (a meeting room opens the meeting dialog, E5.T4);
+ * otherwise the panel says who booked it and when, and
  * offers the next free slot of the day, which the page can turn into the picked time.
  */
 @Component({
@@ -66,8 +67,6 @@ export class PlaceDetails {
   protected readonly reason = computed<Reason>(() => {
     const place = this.place();
     if (!place.bookable) return 'NOT_BOOKABLE';
-    if (place.type === 'MEETING_ROOM') return 'MEETING_ROOM';
-    if (!bookableAsDesk(place)) return 'NOT_BOOKABLE';
     return place.status === 'FREE' ? null : place.status;
   });
 
